@@ -1,0 +1,244 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+Description: invbot — company and topic news watcher (Slack bot, scheduled jobs)
+
+Parameters:
+  Stage:
+    Type: String
+    Default: prod
+  SsmPrefix:
+    Type: String
+    Default: /invbot
+    Description: SSM path holding slack/bot_token, slack/signing_secret, edgar_user_agent
+  FinnhubKeyParam:
+    Type: String
+    Default: /finnhub/api-key
+  MonthlyBudgetUsd:
+    Type: Number
+    Default: 50
+  OpsChannel:
+    Type: String
+    Default: inv-ops
+
+Globals:
+  Function:
+    Runtime: python3.13
+    Architectures: [arm64]
+    CodeUri: ../src
+    MemorySize: 512
+    Timeout: 30
+    Layers: [!Ref DepsLayer]
+    Environment:
+      Variables:
+        STAGE: !Ref Stage
+        SSM_PREFIX: !Ref SsmPrefix
+        FINNHUB_KEY_PARAM: !Ref FinnhubKeyParam
+        DATA_BUCKET: !Ref DataBucket
+        STATE_TABLE: !Ref StateTable
+        AGENT_QUEUE_URL: !Ref WorkQueue
+        OPS_CHANNEL: !Ref OpsChannel
+
+Resources:
+  # ── storage ────────────────────────────────────────────────────────────────
+  DataBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault: { SSEAlgorithm: AES256 }
+
+  StateTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - { AttributeName: pk, AttributeType: S }
+        - { AttributeName: sk, AttributeType: S }
+      KeySchema:
+        - { AttributeName: pk, KeyType: HASH }
+        - { AttributeName: sk, KeyType: RANGE }
+      TimeToLiveSpecification: { AttributeName: ttl, Enabled: true }
+      PointInTimeRecoverySpecification: { PointInTimeRecoveryEnabled: true }   # the watch registry lives here
+
+  # ── queue ──────────────────────────────────────────────────────────────────
+  WorkDLQ:
+    Type: AWS::SQS::Queue
+    Properties:
+      MessageRetentionPeriod: 1209600
+
+  WorkQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      VisibilityTimeout: 360
+      RedrivePolicy:
+        deadLetterTargetArn: !GetAtt WorkDLQ.Arn
+        maxReceiveCount: 2
+
+  DepsLayer:
+    Type: AWS::Serverless::LayerVersion
+    Properties:
+      LayerName: !Sub invbot-${Stage}-deps
+      ContentUri: ../.build/layer
+      CompatibleRuntimes: [python3.13]
+      CompatibleArchitectures: [arm64]
+      RetentionPolicy: Delete
+
+  # ── functions ──────────────────────────────────────────────────────────────
+  SlackIngressFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub invbot-${Stage}-slack-ingress
+      Handler: invbot.handlers.slack_ingress.handler
+      MemorySize: 256
+      Timeout: 10
+      LoggingConfig: { LogGroup: !Ref SlackIngressLogs }
+      Policies:
+        - SQSSendMessagePolicy: { QueueName: !GetAtt WorkQueue.QueueName }
+        - DynamoDBCrudPolicy: { TableName: !Ref StateTable }
+        - SSMParameterWithSlashPrefixReadPolicy: { ParameterName: !Sub "${SsmPrefix}/*" }
+      Events:
+        SlackEvents:
+          Type: HttpApi
+          Properties: { Path: /slack/events, Method: POST }
+
+  WorkerFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub invbot-${Stage}-worker
+      Handler: invbot.handlers.worker.handler
+      MemorySize: 512
+      Timeout: 300
+      LoggingConfig: { LogGroup: !Ref WorkerLogs }
+      Policies:
+        - S3CrudPolicy: { BucketName: !Ref DataBucket }
+        - DynamoDBCrudPolicy: { TableName: !Ref StateTable }
+        - SSMParameterWithSlashPrefixReadPolicy: { ParameterName: !Sub "${SsmPrefix}/*" }
+        - Statement:
+            - Effect: Allow
+              Action: ssm:GetParameter
+              Resource: !Sub arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter${FinnhubKeyParam}
+      Events:
+        Queue:
+          Type: SQS
+          Properties:
+            Queue: !GetAtt WorkQueue.Arn
+            BatchSize: 1
+
+  DispatcherFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub invbot-${Stage}-dispatcher
+      Handler: invbot.handlers.dispatcher.handler
+      MemorySize: 256
+      Timeout: 60
+      LoggingConfig: { LogGroup: !Ref DispatcherLogs }
+      Policies:
+        - S3ReadPolicy: { BucketName: !Ref DataBucket }
+        - SQSSendMessagePolicy: { QueueName: !GetAtt WorkQueue.QueueName }
+        - DynamoDBCrudPolicy: { TableName: !Ref StateTable }
+      Events:
+        Every15Min:
+          Type: ScheduleV2
+          Properties:
+            ScheduleExpression: rate(15 minutes)
+            RetryPolicy: { MaximumRetryAttempts: 0 }
+
+  # ── logs ───────────────────────────────────────────────────────────────────
+  SlackIngressLogs:
+    Type: AWS::Logs::LogGroup
+    Properties: { LogGroupName: !Sub "/invbot/${Stage}/slack-ingress", RetentionInDays: 14 }
+  WorkerLogs:
+    Type: AWS::Logs::LogGroup
+    Properties: { LogGroupName: !Sub "/invbot/${Stage}/worker", RetentionInDays: 30 }
+  DispatcherLogs:
+    Type: AWS::Logs::LogGroup
+    Properties: { LogGroupName: !Sub "/invbot/${Stage}/dispatcher", RetentionInDays: 7 }
+  OpsNotifierLogs:
+    Type: AWS::Logs::LogGroup
+    Properties: { LogGroupName: !Sub "/invbot/${Stage}/ops-notifier", RetentionInDays: 30 }
+
+  # ── alarms / budget → SNS → ops notifier → Slack #inv-ops ─────────────────
+  OpsTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      TopicName: !Sub invbot-${Stage}-ops
+
+  OpsTopicPolicy:
+    Type: AWS::SNS::TopicPolicy
+    Properties:
+      Topics: [!Ref OpsTopic]
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Service: [budgets.amazonaws.com, cloudwatch.amazonaws.com] }
+            Action: sns:Publish
+            Resource: !Ref OpsTopic
+            Condition: { StringEquals: { "aws:SourceAccount": !Ref AWS::AccountId } }
+
+  OpsNotifierFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub invbot-${Stage}-ops-notifier
+      Handler: invbot.handlers.ops_notifier.handler
+      MemorySize: 256
+      Timeout: 30
+      LoggingConfig: { LogGroup: !Ref OpsNotifierLogs }
+      Policies:
+        - SSMParameterWithSlashPrefixReadPolicy: { ParameterName: !Sub "${SsmPrefix}/*" }
+      Events:
+        Ops:
+          Type: SNS
+          Properties: { Topic: !Ref OpsTopic }
+
+  DLQAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub invbot-${Stage}-work-dlq
+      AlarmDescription: Slack requests or jobs are failing into the dead-letter queue
+      Namespace: AWS/SQS
+      MetricName: ApproximateNumberOfMessagesVisible
+      Dimensions: [{ Name: QueueName, Value: !GetAtt WorkDLQ.QueueName }]
+      Statistic: Maximum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 0
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref OpsTopic]
+      OKActions: [!Ref OpsTopic]
+
+  MonthlyBudget:
+    Type: AWS::Budgets::Budget
+    DependsOn: OpsTopicPolicy
+    Properties:
+      Budget:
+        BudgetName: !Sub invbot-${Stage}-monthly
+        BudgetType: COST
+        TimeUnit: MONTHLY
+        BudgetLimit: { Amount: !Ref MonthlyBudgetUsd, Unit: USD }
+      NotificationsWithSubscribers:
+        - Notification: { NotificationType: ACTUAL, ComparisonOperator: GREATER_THAN, Threshold: 50 }
+          Subscribers: [{ SubscriptionType: SNS, Address: !Ref OpsTopic }]
+        - Notification: { NotificationType: ACTUAL, ComparisonOperator: GREATER_THAN, Threshold: 80 }
+          Subscribers: [{ SubscriptionType: SNS, Address: !Ref OpsTopic }]
+        - Notification: { NotificationType: FORECASTED, ComparisonOperator: GREATER_THAN, Threshold: 100 }
+          Subscribers: [{ SubscriptionType: SNS, Address: !Ref OpsTopic }]
+
+Outputs:
+  SlackRequestUrl:
+    Description: Paste into the Slack app (Event Subscriptions, Slash Commands, Interactivity)
+    Value: !Sub https://${ServerlessHttpApi}.execute-api.${AWS::Region}.${AWS::URLSuffix}/slack/events
+  DataBucketName:
+    Value: !Ref DataBucket
+  StateTableName:
+    Value: !Ref StateTable

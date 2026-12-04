@@ -1,0 +1,6 @@
+# All times US Central (America/Chicago). The dispatcher runs every 15 minutes.
+timezone: America/Chicago
+digest_time: "09:00"          # Phase 1: portfolio + private digests (weekdays)
+weekly_review: "sat 09:00"    # Phase 1: interest-only companies, week in review
+ticker_refresh_hour_ct: 5     # SEC ticker → CIK map
+source_health_hour_ct: 8      # daily source health post to #inv-ops (also runs once right after first deploy)

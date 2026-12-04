@@ -1,0 +1,28 @@
+version: 0.2
+
+env:
+  variables:
+    PIP_DISABLE_PIP_VERSION_CHECK: "1"
+
+phases:
+  install:
+    runtime-versions:
+      python: 3.13
+    commands:
+      - pip install --quiet -e '.[dev]'
+  pre_build:
+    commands:
+      - ruff check src tests
+      - pytest -q
+  build:
+    commands:
+      - bash infra/build_layer.sh
+      - sam build --template-file infra/template.yaml --build-dir .aws-sam/build
+      - >
+        sam package --template-file .aws-sam/build/template.yaml
+        --s3-bucket "$ARTIFACT_BUCKET" --s3-prefix sam
+        --output-template-file packaged.yaml
+
+artifacts:
+  files:
+    - packaged.yaml

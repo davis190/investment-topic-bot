@@ -1,0 +1,51 @@
+# Slack app manifest — https://api.slack.com/apps → "Create New App" → "From a manifest".
+# Replace REQUEST_URL (3 places) with the SlackRequestUrl output of the invbot-prod stack.
+display_information:
+  name: Investment Bot
+  description: Company and topic news, position signals, and digests
+  background_color: "#14352a"
+features:
+  app_home:
+    home_tab_enabled: false
+    messages_tab_enabled: true
+    messages_tab_read_only_enabled: false
+  bot_user:
+    display_name: invbot
+    always_online: true
+  slash_commands:
+    - command: /inv
+      url: REQUEST_URL
+      description: Track companies and topics (add, list, show, set, help)
+      usage_hint: "add NVDA holding 12 @ 118.40 | list | help"
+      should_escape: false
+oauth_config:
+  scopes:
+    bot:
+      - app_mentions:read
+      - channels:history
+      - channels:read
+      - chat:write
+      - commands
+      - files:read             # screenshots of positions (Phase 1)
+      - groups:history
+      - groups:read
+      - im:history
+      - im:read
+      - im:write
+      - reactions:read         # 👍/👎 feedback on digest items
+      - reactions:write
+settings:
+  event_subscriptions:
+    request_url: REQUEST_URL
+    bot_events:
+      - app_mention
+      - message.channels
+      - message.groups
+      - message.im
+      - reaction_added
+  interactivity:
+    is_enabled: true
+    request_url: REQUEST_URL
+  org_deploy_enabled: false
+  socket_mode_enabled: false
+  token_rotation_enabled: false

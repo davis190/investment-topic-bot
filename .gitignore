@@ -1,0 +1,12 @@
+.env
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.aws-sam/
+.build/
+*.egg-info/
+data/
+.claude/settings.local.json
+.DS_Store
