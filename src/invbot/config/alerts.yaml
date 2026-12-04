@@ -1,0 +1,6 @@
+# Price triggers. move_pct applies to holdings by default when not set per company.
+default_move_pct:
+  holding: 7
+  buy_watch: 10
+market_hours_ct: ["08:30", "15:00"]   # weekdays; quotes every 30 min inside this window
+close_snapshot_ct: "15:30"            # daily bars + stats after the close

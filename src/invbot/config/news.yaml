@@ -1,0 +1,42 @@
+# News collection. Times are US Central.
+collect:
+  every_hours_day: 2          # 06:00–22:00 on weekdays
+  every_hours_off: 6          # nights and weekends
+  lookback_hours: 48          # ignore items older than this (feeds are rolling windows; dedupe covers repeats)
+  max_new_per_watch: 15       # newest first; caps the first run and noisy names
+google_news_days: 2
+competitor_items_per_run: 4   # private watches: newest competitor stories per competitor
+
+importance:
+  weight:                     # by relationship
+    holding: 1.0
+    buy_watch: 0.8
+    private: 0.8
+    interest: 0.4
+  competitor_factor: 0.6      # stories about a competitor of the watch
+  digest_min_materiality: 1   # 0 = noise, never shown
+  alert_min_importance: 80    # materiality 3 for holding / buy_watch / private
+  alert_hours_ct: [7, 21]     # alerts outside this window wait until 07:00
+
+digest:
+  max_items_per_watch: 5
+  item_ttl_days: 60
+
+# EDGAR 8-K item codes → materiality (rule-triaged; no model call). Other forms below.
+edgar:
+  forms: { "10-K": 1, "10-Q": 1, "S-1": 2, "SC 13D": 2, "SC 13D/A": 1, "DEF 14A": 0 }
+  items_8k:
+    "1.01": 2   # material agreement
+    "1.02": 2   # termination of material agreement
+    "1.03": 3   # bankruptcy
+    "2.01": 3   # completed acquisition/disposition
+    "2.02": 2   # results of operations (earnings)
+    "2.05": 2   # exit/restructuring costs
+    "2.06": 2   # impairments
+    "3.01": 3   # delisting notice
+    "4.01": 2   # auditor change
+    "4.02": 3   # non-reliance on prior financials
+    "5.01": 3   # change in control
+    "5.02": 2   # officer/director departure or appointment
+    "7.01": 1   # Reg FD disclosure
+    "8.01": 1   # other events

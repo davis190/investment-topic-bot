@@ -8,14 +8,14 @@ def test_add_confirm_list_show(cmds):
     assert r.text == "Add 2 companies?"
     card = r.blocks[0]["text"]["text"]
     assert "*NVIDIA Corp (NVDA)* — Holding · 12 sh @ $118.40" in card
-    assert "*Anthropic* — Private investment · anthropic.com · daily → #private-investments" in card
+    assert "*Anthropic* — Private investment · anthropic.com · weekdays → #private-investments" in card
     assert cmds.reg.all() == []                       # nothing saved before ✅
     assert "Saved 2" in _save_from_card(cmds, r).text
     assert cmds.reg.get("nvda").cik == "0001045810"
     listing = cmds.run("list").text
     assert "*Holding* (1)" in listing and "*Private investment* (1)" in listing
     show = cmds.run("show nvidia corp").text
-    assert "SEC CIK: 0001045810" in show and "Weekdays" not in show and "Every day at 9:00 AM CT" in show
+    assert "SEC CIK: 0001045810" in show and "Digest: Weekdays at 9:00 AM CT → #portfolio" in show
 
 
 def test_confirm_is_single_use(cmds):
@@ -60,3 +60,37 @@ def test_remove_and_unknown(cmds):
     assert "Removed" in cmds.run("remove amd").text
     assert cmds.reg.all() == []
     assert "Unknown command" in cmds.run("frobnicate").text
+
+
+def test_free_text_fallback():
+    from conftest import TICKERS, MemoryBackend
+
+    from invbot.commands import Commands
+    from invbot.watches.parse import Row
+    from invbot.watches.registry import Registry
+
+    calls = []
+
+    def fake(text, images):
+        calls.append(text)
+        if "bought" in text:
+            return "add", [Row(raw="nvda", name_tokens=["NVDA"], relationship="holding", shares=10, cost_basis=120)]
+        return "other", []
+
+    c = Commands(Registry(MemoryBackend()), tickers=lambda: TICKERS, extractor=fake)
+    r = c.run("I bought 10 nvda at 120")
+    assert "*NVIDIA Corp (NVDA)* — Holding · 10 sh @ $120.00" in r.blocks[0]["text"]["text"]
+    assert "Unknown command" in c.run("what's up with nvda").text
+    c.run("add NVDA holding")                     # short format parses → model not called
+    assert calls == ["I bought 10 nvda at 120", "what's up with nvda"]
+
+
+def test_listed_name_note(cmds):
+    from conftest import TICKERS
+
+    TICKERS["ANT"] = {"ticker": "ANT", "cik": "0002130357", "name": "Anthropic, PBC"}
+    try:
+        r = cmds.run("add Anthropic private anthropic.com")
+        assert "SEC-listed as `ANT`" in r.blocks[0]["text"]["text"]
+    finally:
+        TICKERS.pop("ANT")

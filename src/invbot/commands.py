@@ -9,7 +9,7 @@ from dataclasses import dataclass
 
 from invbot.watches import cadence
 from invbot.watches.model import REL_ALIASES, REL_LABEL, RELATIONSHIPS, TRIGGERS, Watch
-from invbot.watches.parse import POSITION_RE, parse_add
+from invbot.watches.parse import POSITION_RE, Row, parse_add
 from invbot.watches.registry import Registry
 from invbot.watches.resolve import Candidate, resolve_row
 
@@ -43,10 +43,12 @@ def watch_line(w: Watch) -> str:
 
 
 class Commands:
-    def __init__(self, registry: Registry, tickers: Callable[[], dict], health: Callable[[], str] | None = None):
+    def __init__(self, registry: Registry, tickers: Callable[[], dict], health: Callable[[], str] | None = None,
+                 extractor: Callable[..., tuple[str, list[Row]]] | None = None):
         self.reg = registry
         self.tickers = tickers
         self.health = health
+        self.extractor = extractor      # intake model: (text, images) -> (intent, rows)
 
     # ── dispatch ──────────────────────────────────────────────────────────────
     def run(self, text: str) -> Reply:
@@ -60,8 +62,19 @@ class Commands:
             "pos": self.position, "status": self.status, "sources": self.sources,
         }.get(sub)
         if handler is None:
+            if self.extractor:          # "/inv I bought 10 nvda at 120" → intake model
+                reply = self.free_text(text)
+                if reply:
+                    return reply
             return Reply(f"Unknown command `{sub}`.\n\n{HELP}")
         return handler(rest)
+
+    def free_text(self, text: str, images: list[dict] | None = None) -> Reply | None:
+        """Intake via the model. None when the message isn't an add/update request."""
+        intent, rows = self.extractor(text, images)
+        if intent != "add" or not rows:
+            return None
+        return self.add_rows(rows)
 
     def help(self, _rest: str = "") -> Reply:
         return Reply(HELP)
@@ -71,9 +84,17 @@ class Commands:
         if not rest:
             return Reply("Usage: `/inv add NVDA holding 12 @ 118.40` — one company per line, or a comma list "
                          "of tickers. Relationships: holding, watch, private, interest.")
+        rows = parse_add(rest)
+        if self.extractor and any(r.errors for r in rows):     # didn't fit the short format → let the model read it
+            intent, model_rows = self.extractor(rest, None)
+            if intent == "add" and model_rows:
+                rows = model_rows
+        return self.add_rows(rows)
+
+    def add_rows(self, rows: list[Row]) -> Reply:
         tmap = self.tickers()
         existing = {w.id for w in self.reg.all()}
-        cands = [resolve_row(r, tmap, existing) for r in parse_add(rest)]
+        cands = [resolve_row(r, tmap, existing) for r in rows]
         good = [c for c in cands if c.ok]
         token = _secrets.token_urlsafe(9)
         if good:
@@ -135,8 +156,13 @@ class Commands:
     def status(self, _rest: str = "") -> Reply:
         ws = self.reg.all()
         counts = ", ".join(f"{sum(w.relationship == r for w in ws)} {REL_LABEL[r].lower()}" for r in RELATIONSHIPS)
-        return Reply(f"Tracking {len(ws)} companies ({counts}).\n"
-                     "Phase 0: registry only — news digests start in Phase 1.")
+        from invbot import budget
+
+        try:
+            spend = f"\nModel spend: {budget.guard().describe()}"
+        except Exception:  # noqa: BLE001 — status still answers without DynamoDB (tests, local)
+            spend = ""
+        return Reply(f"Tracking {len(ws)} companies ({counts}).{spend}")
 
     def sources(self, _rest: str = "") -> Reply:
         if not self.health:
@@ -266,5 +292,6 @@ HELP = f"""*Investment bot* — `/inv <command>`
 • `position <company> 12 @ 118.40` (or `none`)
 • `set …` — see below
 • `status` · `sources` (check news/data sources from AWS)
+Or just write it: “I bought 15 NVDA at 118.40, watching AMD” — or DM me a positions screenshot.
 
 {SET_HELP}"""

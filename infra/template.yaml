@@ -126,12 +126,21 @@ Resources:
             - Effect: Allow
               Action: ssm:GetParameter
               Resource: !Sub arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter${FinnhubKeyParam}
+            - Effect: Allow      # triage + intake (single Converse calls)
+              Action: bedrock:InvokeModel
+              Resource:
+                - arn:aws:bedrock:*::foundation-model/*
+                - !Sub arn:aws:bedrock:*:${AWS::AccountId}:inference-profile/*
+            - Effect: Allow      # Anthropic models are billed through AWS Marketplace
+              Action: aws-marketplace:ViewSubscriptions
+              Resource: "*"
       Events:
         Queue:
           Type: SQS
           Properties:
             Queue: !GetAtt WorkQueue.Arn
             BatchSize: 1
+            ScalingConfig: { MaximumConcurrency: 5 }   # collect fan-out stays polite to Google News / SEC
 
   DispatcherFunction:
     Type: AWS::Serverless::Function

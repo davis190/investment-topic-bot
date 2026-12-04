@@ -295,7 +295,18 @@ Original checklist:
 - Watch registry; `/inv add|list|show|remove|set` with text intake + confirm card; `#inv-ops` health post
 - Load your first ~20 companies (private ones from the names + websites you send)
 
-**Phase 1 — Company news (the daily core)**
+**Phase 1 — Company news (the daily core)** — 1a shipped 2026-12-04
+
+1a built: per-company collect (EDGAR rule-triaged filings, Finnhub + Yahoo ticker news, Google News, company feed
+autodiscovery, competitor searches) → title clustering → one DeepSeek v3.2 triage call per company (about /
+event / materiality / direction / summary / same_as) → importance → `#inv-alerts` (07–21 CT, else queued) and
+weekday 09:00 CT digests (overview + per-company thread). Finnhub quotes every 30 min in market hours with
+trigger alerts; Yahoo daily stats after the close. Free-text and screenshot intake via Sonnet 4.6. Reactions on
+digest/alert messages logged as feedback. Spend guard ($2 warn / $4 stop per day).
+Measured: triage ≈ $0.0026 per company per run (15 new items).
+1b next: Q&A agent (AgentCore) in `#inv-ask` and threads; triage eval set from `news/triage/` logs + feedback.
+
+Original checklist:
 - Collect (EDGAR, Google News, Yahoo RSS, newsroom RSS), cluster/dedupe, triage, importance routing
 - 9 AM CT portfolio + private digests; `#inv-alerts` for material events
 - Quotes + daily bars; user triggers (buy_below / trim_above / stop_below / move_pct)
@@ -325,6 +336,11 @@ Original checklist:
 - 2026-12-04: Phase 0 intake is deterministic (`/inv add NVDA holding 12 @ 118.40`); free text and screenshots go through
   the intake agent in Phase 1. Test fixtures use NVIDIA and Anthropic; the user adds real watches in Slack.
 - 2026-12-04: First topic for Phase 2: **"AI model releases and benchmarks."**
+- 2026-12-04: Company digests default to **weekdays** 09:00 CT; interest-only companies weekly (Saturday 09:00).
+- 2026-12-04: Triage is batched per company (one call per run) so the model sees the thesis + all new items and
+  can mark same-story duplicates (`same_as`); title clustering catches exact rewrites first.
+- 2026-12-04: Anthropic is SEC-listed as `ANT` (Anthropic, PBC) in this timeline; adding a "private" company whose
+  name matches a listed one shows a note suggesting the ticker.
 - 2026-12-04: Finnhub free tier has no candles/upgrades/price targets → Yahoo chart for bars (Finnhub quote fallback),
   analyst changes from recommendation-trend deltas.
 

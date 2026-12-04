@@ -1,0 +1,6 @@
+# Spend guard for model calls. Above daily_hard_usd (or ≥90% of monthly) triage/intake stop and
+# digests go out with headlines only.
+monthly_usd: 50
+daily_soft_usd: 2.00      # posts a warning to #inv-ops once per day
+daily_hard_usd: 4.00
+monthly_hard_fraction: 0.9

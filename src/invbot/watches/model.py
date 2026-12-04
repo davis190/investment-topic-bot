@@ -15,7 +15,7 @@ REL_ALIASES = {
 }
 REL_LABEL = {"holding": "Holding", "buy_watch": "Watching to buy", "private": "Private investment",
              "interest": "Interested"}
-DEFAULT_CADENCE = {"holding": "daily", "buy_watch": "daily", "private": "daily", "interest": "weekly"}
+DEFAULT_CADENCE = {"holding": "weekdays", "buy_watch": "weekdays", "private": "weekdays", "interest": "weekly"}
 DEFAULT_CHANNEL = {"holding": "portfolio", "buy_watch": "portfolio", "private": "private-investments",
                    "interest": "portfolio"}
 TRIGGERS = ("buy_below", "trim_above", "stop_below", "move_pct")

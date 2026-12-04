@@ -1,4 +1,4 @@
-"""SQS → do the work: slash commands, button clicks, DMs/@mentions, scheduled jobs."""
+"""SQS → do the work: slash commands, button clicks, DMs/@mentions, reactions, scheduled jobs."""
 
 from __future__ import annotations
 
@@ -6,6 +6,7 @@ import json
 import logging
 import re
 
+from invbot import jobs
 from invbot.commands import Commands, Reply
 from invbot.slack import api as slack
 from invbot.sources import health, sec
@@ -15,10 +16,16 @@ from invbot.watches.registry import Registry
 log = logging.getLogger()
 log.setLevel(logging.INFO)
 
+NOT_YET = ("I can add or update companies from a message or a positions screenshot. Questions about news "
+           "are coming next — for now try `/inv show <company>` or `/inv help`.")
+
 
 def commands() -> Commands:
+    from invbot.intake import extract
+
     store = get_storage()
-    return Commands(Registry(), tickers=lambda: sec.ticker_map(store), health=lambda: run_health(post=False))
+    return Commands(Registry(), tickers=lambda: sec.ticker_map(store), health=lambda: run_health(post=False),
+                    extractor=extract)
 
 
 def run_health(post: bool = True) -> str:
@@ -50,28 +57,42 @@ def handle_interaction(payload: dict) -> None:
     else:
         log.info("ignoring action %s", action.get("action_id"))
         return
-    _answer_interaction(payload, reply)
-
-
-def _answer_interaction(payload: dict, reply: Reply) -> None:
     if payload.get("response_url"):
         slack.respond(payload["response_url"], reply.text, reply.blocks, replace=True)
-    else:   # button on a regular (non-ephemeral) message, e.g. a DM reply
+    else:
         ch, ts = payload["container"]["channel_id"], payload["container"]["message_ts"]
         slack.update(ch, ts, reply.text, blocks=reply.blocks or [
             {"type": "section", "text": {"type": "mrkdwn", "text": reply.text}}])
 
 
+COMMAND_WORDS = {"help", "add", "list", "ls", "show", "remove", "rm", "set", "position", "pos", "status", "sources"}
+
+
 def handle_event(ev: dict) -> None:
+    if ev.get("type") == "reaction_added":
+        jobs.record_reaction(ev)
+        return
     text = re.sub(r"<@[A-Z0-9]+>", "", ev.get("text") or "").strip()
     if text.lower().startswith("/inv"):
         text = text[4:].strip()
-    reply = commands().run(text or "help")
-    slack.post(ev["channel"], reply.text, thread_ts=ev.get("thread_ts") or ev.get("ts"), blocks=reply.blocks)
+    thread = ev.get("thread_ts") or ev.get("ts")
+    cmds = commands()
+    first = text.split(maxsplit=1)[0].lower() if text else ""
+    if first in COMMAND_WORDS:
+        reply = cmds.run(text)
+    elif not text and not ev.get("files"):
+        reply = cmds.run("help")
+    else:
+        images, notes = slack.download_images(ev.get("files"))
+        reply = cmds.free_text(text, images) or Reply(NOT_YET)
+        if notes:
+            reply.text += "\n" + "\n".join(f"_({n})_" for n in notes)
+    slack.post(ev["channel"], reply.text, thread_ts=thread, blocks=reply.blocks)
 
 
 JOBS = {"source_health": lambda _m: run_health(post=True),
-        "ticker_refresh": lambda _m: sec.refresh_ticker_map(get_storage())}
+        "ticker_refresh": lambda _m: sec.refresh_ticker_map(get_storage()),
+        **jobs.JOBS}
 
 
 def handler(event, _context):

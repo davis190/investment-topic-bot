@@ -1,0 +1,95 @@
+"""Collect → dedupe → triage → score for one watch. Called once per watch per collect run (fan-out via SQS)."""
+
+from __future__ import annotations
+
+import logging
+from collections.abc import Callable
+from datetime import UTC, datetime, timedelta
+
+from invbot.models import BudgetStop
+from invbot.news import fetch, triage
+from invbot.news.items import Item, cluster, title_tokens
+from invbot.news.store import load_seen, log_triage, save_seen
+from invbot.settings import load_config
+from invbot.storage import Storage
+from invbot.watches.model import Watch
+
+log = logging.getLogger(__name__)
+FEED_RECHECK_DAYS = 30
+
+
+def _safe(name: str, fn: Callable[[], list[Item]], errors: list[str]) -> list[Item]:
+    try:
+        return fn()
+    except Exception as e:  # noqa: BLE001 — one bad source never blocks the rest
+        log.warning("source %s failed: %s", name, e)
+        errors.append(f"{name}: {type(e).__name__}")
+        return []
+
+
+def fetch_all(w: Watch, seen: dict, now: datetime, errors: list[str]) -> tuple[list[Item], list[Item]]:
+    """Returns (filings, news) — raw, unfiltered."""
+    cfg = load_config("news")
+    since = now - timedelta(hours=cfg["collect"]["lookback_hours"])
+    filings, news = [], []
+    if w.cik:
+        filings += _safe("edgar", lambda: fetch.edgar_filings(w, since), errors)
+    if w.ticker:
+        news += _safe("finnhub", lambda: fetch.finnhub_news(w, now), errors)
+        news += _safe("yahoo", lambda: fetch.yahoo_rss(w), errors)
+    news += _safe("google", lambda: fetch.google_news(w), errors)
+    if w.domain:
+        checked = seen.get("feeds_checked")
+        if not checked or checked < (now - timedelta(days=FEED_RECHECK_DAYS)).isoformat():
+            seen["feeds"] = _safe("discover", lambda: fetch.discover_feeds(w.domain), errors) or []
+            seen["feeds_checked"] = now.isoformat()
+        for url in seen.get("feeds") or []:
+            news += _safe("feed", lambda u=url: fetch.feed(w, u), errors)
+    for comp in w.competitors:
+        got = _safe("google-competitor", lambda c=comp: fetch.google_news(w, name=c), errors)
+        news += sorted(got, key=lambda i: i.published, reverse=True)[: cfg["competitor_items_per_run"]]
+    return filings, news
+
+
+def select_new(filings: list[Item], news: list[Item], seen: dict, now: datetime) -> tuple[list[Item], list[Item]]:
+    cfg = load_config("news")["collect"]
+    cutoff = (now - timedelta(hours=cfg["lookback_hours"])).isoformat()
+    fresh = lambda xs: [i for i in xs if i.id not in seen["ids"] and i.published >= cutoff]
+    new_filings = list({i.id: i for i in fresh(filings)}.values())
+    candidates = sorted({i.id: i for i in fresh(news)}.values(), key=lambda i: i.published, reverse=True)
+    known = [frozenset(t[1]) for t in seen["titles"]]
+    new_news = cluster(candidates, known)
+    dropped = {i.id for i in candidates} - {i.id for i in new_news}
+    for i in candidates:            # duplicates are "seen" too, so they don't come back next run
+        if i.id in dropped:
+            seen["ids"][i.id] = i.published
+    return new_filings, new_news[: cfg["max_new_per_watch"]]
+
+
+def collect_watch(w: Watch, store: Storage, now: datetime | None = None, *, override: str | None = None) -> dict:
+    """Returns {"items": [kept items], "meta": {...}}. Kept = materiality ≥ digest minimum."""
+    now = now or datetime.now(UTC)
+    cfg = load_config("news")
+    seen = load_seen(store, w.id)
+    errors: list[str] = []
+    filings, news = fetch_all(w, seen, now, errors)
+    new_filings, new_news = select_new(filings, news, seen, now)
+    meta = {"fetched": len(filings) + len(news), "new": len(new_filings) + len(new_news), "errors": errors,
+            "cost_usd": 0.0}
+    if new_news:
+        try:
+            meta.update(triage.triage(w, new_news, override=override))
+        except BudgetStop as e:
+            meta["budget_stop"] = str(e)
+            new_news = []          # not marked seen → retried once the budget allows
+    triaged = new_filings + [i for i in new_news if i.triaged_by]
+    for it in triaged:
+        it.importance = triage.importance(w, it)
+        seen["ids"][it.id] = it.published
+        if it.kind == "news":
+            seen["titles"].append([it.published, sorted(title_tokens(it.title))])
+    save_seen(store, w.id, seen, now)
+    log_triage(store, w.id, triaged, now)
+    keep = [i for i in triaged if i.materiality >= cfg["importance"]["digest_min_materiality"]]
+    log.info("collect %s: %s, kept %d", w.id, meta, len(keep))
+    return {"items": keep, "meta": meta}

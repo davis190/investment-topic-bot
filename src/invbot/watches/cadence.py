@@ -90,6 +90,8 @@ def normalize(text: str) -> str:
     c = parse_cadence(text)
     if c["days"] == list(DAYS) and c["time"] == DEFAULT_TIME:
         return "daily"
+    if c["days"] == list(DAYS[:5]) and c["time"] == DEFAULT_TIME:
+        return "weekdays"
     if c["days"] == ["mon"] and c["time"] == DEFAULT_TIME and "week" in text.lower():
         return "weekly"
     return f"{'/'.join(c['days'])} {c['time']}"

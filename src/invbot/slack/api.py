@@ -77,6 +77,37 @@ def post(channel: str, text: str, *, thread_ts: str | None = None, blocks: list 
 
 
 
+IMAGE_FORMATS = {"image/png": "png", "image/jpeg": "jpeg", "image/jpg": "jpeg", "image/gif": "gif",
+                 "image/webp": "webp"}
+MAX_IMAGE_BYTES = 3_750_000     # Bedrock per-image limit
+MAX_IMAGES = 4
+
+
+def download_images(files: list[dict] | None) -> tuple[list[dict], list[str]]:
+    """Slack file objects → [{"format", "bytes"}] for images; plus notes for anything skipped."""
+    images, notes = [], []
+    if not files:
+        return images, notes
+    token = get_secret("slack/bot_token")
+    for f in files:
+        fmt = IMAGE_FORMATS.get(f.get("mimetype", ""))
+        name = f.get("name") or f.get("id")
+        if not fmt:
+            notes.append(f"skipped {name}: only images (png/jpeg/gif/webp) can be read")
+        elif len(images) >= MAX_IMAGES:
+            notes.append(f"skipped {name}: at most {MAX_IMAGES} images per message")
+        elif (f.get("size") or 0) > MAX_IMAGE_BYTES:
+            notes.append(f"skipped {name}: larger than 3.75 MB")
+        else:
+            url = f.get("url_private_download") or f.get("url_private")
+            resp = httpx.get(url, headers={"Authorization": f"Bearer {token}"}, follow_redirects=True, timeout=30)
+            if resp.status_code != 200 or not resp.headers.get("content-type", "").startswith("image/"):
+                notes.append(f"couldn't download {name} (the app needs the files:read scope)")
+                continue
+            images.append({"format": fmt, "bytes": resp.content})
+    return images, notes
+
+
 def update(channel: str, ts: str, text: str, *, blocks: list | None = None) -> dict:
     payload = {"channel": resolve_channel(channel), "ts": ts, "text": text}
     if blocks:

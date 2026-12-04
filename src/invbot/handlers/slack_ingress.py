@@ -21,7 +21,7 @@ log = logging.getLogger()
 log.setLevel(logging.INFO)
 _sqs = boto3.client("sqs")
 
-HANDLED_EVENTS = {"app_mention", "message"}
+HANDLED_EVENTS = {"app_mention", "message", "reaction_added"}
 ALLOWED_SUBTYPES = {None, "file_share"}
 
 
@@ -41,6 +41,8 @@ def should_handle(event: dict) -> bool:
         return False
     if event.get("bot_id") or event.get("subtype") not in ALLOWED_SUBTYPES:
         return False
+    if event["type"] == "reaction_added":
+        return True
     if event["type"] == "message":
         return event.get("channel_type") == "im"
     return True

@@ -8,7 +8,12 @@ Sibling project and source of most patterns: `~/Personal/fantasy-dynasty-agent` 
 - `src/invbot/` — Lambda code; `config/*.yaml` is packaged with it
   - `commands.py` — `/inv` command logic (pure; returns `Reply`, handlers do Slack I/O)
   - `watches/` — `Watch` model, registry (DynamoDB `pk=WATCH`), add-line parser, SEC resolution, cadence parser
-  - `sources/` — `sec.py` (ticker → CIK), `health.py` (source probes), `http.py` (clients)
+  - `sources/` — `sec.py` (ticker → CIK), `prices.py` (Yahoo bars/stats, Finnhub quote), `health.py`, `http.py`
+  - `news/` — `fetch.py` (per-source fetchers), `collect.py` (one watch: fetch → dedupe → triage → score),
+    `triage.py` (prompt + importance), `store.py` (DynamoDB items, S3 seen-sets, triage logs), `items.py`
+  - `jobs.py` — scheduled jobs (collect fan-out, alerts, quotes, close snapshot, digests, feedback)
+  - `digest.py` (formatting), `signals.py` (triggers, P/L), `intake.py` (free text/screenshots → rows),
+    `models.py` (roles, Converse, cost), `budget.py` (spend guard)
   - `handlers/` — `slack_ingress` (verify + enqueue, <3 s), `worker` (SQS), `dispatcher` (every 15 min), `ops_notifier`
   - `state.py` — DynamoDB single table; key layout in the module docstring
 - `infra/` — SAM `template.yaml`, `pipeline.yaml`, `buildspec.yml`, deps layer build
@@ -32,4 +37,6 @@ Sibling project and source of most patterns: `~/Personal/fantasy-dynasty-agent` 
 - Prices, P/L, and signals are computed by code; agents explain them and never invent numbers.
 - No "buy now"/"sell now" language — "consider adding/trimming", "review thesis", always with reasons.
 - Nothing is saved from intake until the user presses ✅ Save on the confirm card.
+- Model IDs only in `config/models.yaml`; prices in `config/model_prices.yaml` (never guessed — missing = unpriced).
+- Every triaged item (materiality 0 too) is logged to S3 `news/triage/{date}/` — the source for triage eval labels.
 - Keep idle cost near zero: no always-on compute, no VPC/NAT.

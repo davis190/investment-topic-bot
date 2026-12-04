@@ -1,0 +1,12 @@
+# Model per role — the ONLY place model IDs appear.
+# Callable in account 184286897306 (checked 2026-12-04): DeepSeek v3.2, GLM 5, Sonnet 4.6, Nova 2 Lite.
+# Gated: Claude 5.x, GLM 5.3. Starting picks come from ffagent's evals; this project's evals decide later.
+roles:
+  triage:          # one call per company per collect run: match, event, materiality, direction, summary
+    model_id: deepseek.v3.2
+    max_tokens: 2500
+    temperature: 0.0
+  intake:          # free text / brokerage screenshots → rows for the confirm card (needs vision)
+    model_id: us.anthropic.claude-sonnet-4-6
+    max_tokens: 2000
+    temperature: 0.0

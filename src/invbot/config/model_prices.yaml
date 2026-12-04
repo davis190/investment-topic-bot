@@ -1,0 +1,5 @@
+# USD per 1M tokens, on-demand, us-east-1 (AWS Price List API, copied from ffagent 2026-11-24).
+# A model missing here is reported as "unpriced", never guessed.
+us.anthropic.claude-sonnet-4-6: { input: 3.30, output: 16.50, cache_read: 0.33, cache_write: 4.125 }
+deepseek.v3.2:                  { input: 0.62, output: 1.85 }
+zai.glm-5:                      { input: 1.00, output: 3.20 }
