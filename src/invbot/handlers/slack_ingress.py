@@ -35,17 +35,34 @@ def _enqueue(msg: dict) -> None:
     _sqs.send_message(QueueUrl=get_settings().agent_queue_url, MessageBody=json.dumps(msg))
 
 
-def should_handle(event: dict) -> bool:
-    """Phase 0: @mentions anywhere and DMs. (Un-tagged thread replies arrive with chat in Phase 1.)"""
+def should_handle(event: dict, bot_user_id: str | None = None, bot_in_thread=lambda _c, _t: False,
+                  ask_channel: str | None = None) -> bool:
+    """@mentions, DMs, any top-level message in #inv-ask, and replies in threads the bot is part of."""
     if event.get("type") not in HANDLED_EVENTS:
-        return False
-    if event.get("bot_id") or event.get("subtype") not in ALLOWED_SUBTYPES:
         return False
     if event["type"] == "reaction_added":
         return True
-    if event["type"] == "message":
-        return event.get("channel_type") == "im"
-    return True
+    if event.get("bot_id") or event.get("subtype") not in ALLOWED_SUBTYPES:
+        return False
+    if event["type"] == "app_mention":
+        return True
+    if event.get("channel_type") == "im":
+        return True
+    if bot_user_id and f"<@{bot_user_id}>" in (event.get("text") or ""):
+        return False                                    # the app_mention event handles it
+    thread = event.get("thread_ts")
+    if not thread or thread == event.get("ts"):
+        return bool(ask_channel) and event.get("channel") == ask_channel
+    return bot_in_thread(event.get("channel"), thread)
+
+
+def _bot_in_thread(channel: str, thread_ts: str) -> bool:
+    return state.get(f"BOTTHREAD#{channel}#{thread_ts}", "-") is not None
+
+
+def _ask_channel() -> str | None:
+    row = state.get("CHANNEL", "inv-ask")
+    return row.get("id") if row else None
 
 
 def handler(event, _context):
@@ -68,7 +85,8 @@ def handler(event, _context):
             return _resp(200, {"challenge": payload["challenge"]})
         if payload.get("type") == "event_callback":
             ev = payload.get("event", {})
-            if should_handle(ev) and state.claim_once(f"SLACKEVT#{payload.get('event_id')}"):
+            bot_user = next((a.get("user_id") for a in payload.get("authorizations") or [] if a.get("is_bot")), None)
+            if should_handle(ev, bot_user, _bot_in_thread, _ask_channel()) and state.claim_once(f"SLACKEVT#{payload.get('event_id')}"):
                 _enqueue({"kind": "slack_event", "event": ev})
         return _resp(200)
 

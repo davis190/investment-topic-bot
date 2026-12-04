@@ -7,7 +7,7 @@ import logging
 import re
 
 from invbot import jobs
-from invbot.commands import Commands, Reply
+from invbot.commands import Commands
 from invbot.slack import api as slack
 from invbot.sources import health, sec
 from invbot.storage import get_storage, write_json
@@ -16,8 +16,8 @@ from invbot.watches.registry import Registry
 log = logging.getLogger()
 log.setLevel(logging.INFO)
 
-NOT_YET = ("I can add or update companies from a message or a positions screenshot. Questions about news "
-           "are coming next — for now try `/inv show <company>` or `/inv help`.")
+ADD_HINT = re.compile(r"^(add|track|follow|watch|i (just )?(bought|own|sold|hold|invested|added|picked up))\b|"
+                      r"\b(\d[\d,.]* shares?|@ ?\$?\d)", re.IGNORECASE)
 
 
 def commands() -> Commands:
@@ -35,14 +35,49 @@ def run_health(post: bool = True) -> str:
     write_json(get_storage(), "health/sources.json",
                {"checked_at": datetime.now(UTC).isoformat(timespec="seconds"), "results": results})
     text = health.format_results(results)
+    try:                       # ingress routes top-level #inv-ask messages by channel id
+        from invbot import state
+
+        state.put("CHANNEL", "inv-ask", {"id": slack.resolve_channel("inv-ask")})
+    except Exception as e:  # noqa: BLE001
+        log.warning("could not resolve #inv-ask: %s", e)
     if post:
         slack.notify_ops(text)
     return text
 
 
 def handle_slash(msg: dict) -> None:
-    reply = commands().run(msg.get("text", ""))
+    text = (msg.get("text") or "").strip()
+    if text.lower().startswith("ask "):
+        slack.respond(msg["response_url"], ask(text[4:].strip()))
+        return
+    reply = commands().run(text)
     slack.respond(msg["response_url"], reply.text, reply.blocks)
+
+
+def ask(question: str, history: str | None = None) -> str:
+    """Run the analyst; record spend. Returns Slack text."""
+    from datetime import UTC, datetime
+
+    from invbot import agent, budget, state
+
+    g = budget.guard()
+    if g.mode == budget.HARD_STOP:
+        return f":moneybag: I've hit the spend limit ({g.describe()}), so I'm not answering questions right now."
+    store = get_storage()
+    ctx = agent.Ctx(registry=Registry(), store=store, tickers=lambda: sec.ticker_map(store))
+    try:
+        result = agent.answer(ctx, question, history=history)
+    except Exception as e:
+        log.exception("agent failed")
+        slack.notify_ops(f":rotating_light: Q&A failed: `{e}`")
+        return f"Sorry — something broke: `{e}`"
+    budget.add(result["cost_usd"])
+    now = datetime.now(UTC)
+    state.put(f"USAGE#{now.date().isoformat()}", f"{now.isoformat()}#ask",
+              {"question": question[:500], "cost_usd": result["cost_usd"], "tools": result["tools"],
+               "ungrounded": result["ungrounded"], "model": result["model"]}, ttl_seconds=400 * 86400)
+    return result["text"]
 
 
 def handle_interaction(payload: dict) -> None:
@@ -78,16 +113,33 @@ def handle_event(ev: dict) -> None:
     thread = ev.get("thread_ts") or ev.get("ts")
     cmds = commands()
     first = text.split(maxsplit=1)[0].lower() if text else ""
+    channel = ev["channel"]
+    slack.mark_thread(channel, thread)            # follow-ups in this thread don't need an @mention
     if first in COMMAND_WORDS:
         reply = cmds.run(text)
     elif not text and not ev.get("files"):
         reply = cmds.run("help")
     else:
+        reply = None
         images, notes = slack.download_images(ev.get("files"))
-        reply = cmds.free_text(text, images) or Reply(NOT_YET)
+        if images or ADD_HINT.search(text):           # looks like a list update → intake model first
+            reply = cmds.free_text(text, images)
+        if reply is None:
+            placeholder = slack.post(channel, "_looking into it…_", thread_ts=thread)
+            history = None
+            if ev.get("thread_ts"):
+                try:
+                    history = slack.thread_history(channel, ev["thread_ts"], exclude_ts=ev.get("ts"))
+                except Exception as e:  # noqa: BLE001
+                    log.warning("thread history failed: %s", e)
+            answer = ask(text or "(screenshot attached)", history)
+            if notes:
+                answer += "\n" + "\n".join(f"_({n})_" for n in notes)
+            slack.update(channel, placeholder["ts"], answer)
+            return
         if notes:
             reply.text += "\n" + "\n".join(f"_({n})_" for n in notes)
-    slack.post(ev["channel"], reply.text, thread_ts=thread, blocks=reply.blocks)
+    slack.post(channel, reply.text, thread_ts=thread, blocks=reply.blocks)
 
 
 JOBS = {"source_health": lambda _m: run_health(post=True),

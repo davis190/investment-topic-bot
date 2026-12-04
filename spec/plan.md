@@ -304,7 +304,13 @@ weekday 09:00 CT digests (overview + per-company thread). Finnhub quotes every 3
 trigger alerts; Yahoo daily stats after the close. Free-text and screenshot intake via Sonnet 4.6. Reactions on
 digest/alert messages logged as feedback. Spend guard ($2 warn / $4 stop per day).
 Measured: triage ≈ $0.0026 per company per run (15 new items).
-1b next: Q&A agent (AgentCore) in `#inv-ask` and threads; triage eval set from `news/triage/` logs + feedback.
+1b shipped 2026-12-04: Q&A analyst (Sonnet 4.6) in `#inv-ask` (any top-level message), in any thread the bot is in,
+DMs, @mentions, and `/inv ask`. Plain Converse tool loop in the worker Lambda — tools: list_watches, get_company
+(price/stats/position), get_news (stored), get_filings (EDGAR), get_fundamentals (Finnhub metrics, analyst trends, next
+earnings), search_news (Google News), web_search (AgentCore, 4/question), remember (preferences). Code checks every
+$/% figure against tool output (one retry, then ⚠️). Long URLs are aliased (L1, L2…) inside the prompt.
+Measured: ≈ $0.03 per news question, ≈ $0.016 for a fundamentals lookup.
+Next: triage eval set from `news/triage/` logs + 👍/👎 feedback; then Phase 2 topics.
 
 Original checklist:
 - Collect (EDGAR, Google News, Yahoo RSS, newsroom RSS), cluster/dedupe, triage, importance routing
@@ -341,6 +347,9 @@ Original checklist:
   can mark same-story duplicates (`same_as`); title clustering catches exact rewrites first.
 - 2026-12-04: Anthropic is SEC-listed as `ANT` (Anthropic, PBC) in this timeline; adding a "private" company whose
   name matches a listed one shows a note suggesting the ticker.
+- 2026-12-04: Q&A runs as a plain Bedrock tool loop in the worker Lambda, not AgentCore Runtime/Strands: one
+  agent, deterministic tools, thread history from Slack (`conversations.replies`) and preferences in DynamoDB
+  instead of AgentCore Memory. Revisit if we need multi-agent, long sessions, or AgentCore Evaluations.
 - 2026-12-04: Finnhub free tier has no candles/upgrades/price targets → Yahoo chart for bars (Finnhub quote fallback),
   analyst changes from recommendation-trend deltas.
 

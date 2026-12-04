@@ -12,6 +12,7 @@ Sibling project and source of most patterns: `~/Personal/fantasy-dynasty-agent` 
   - `news/` — `fetch.py` (per-source fetchers), `collect.py` (one watch: fetch → dedupe → triage → score),
     `triage.py` (prompt + importance), `store.py` (DynamoDB items, S3 seen-sets, triage logs), `items.py`
   - `jobs.py` — scheduled jobs (collect fan-out, alerts, quotes, close snapshot, digests, feedback)
+  - `agent.py` — Q&A analyst: Converse tool loop, tools, figure grounding, link aliasing; `slackfmt.py`
   - `digest.py` (formatting), `signals.py` (triggers, P/L), `intake.py` (free text/screenshots → rows),
     `models.py` (roles, Converse, cost), `budget.py` (spend guard)
   - `handlers/` — `slack_ingress` (verify + enqueue, <3 s), `worker` (SQS), `dispatcher` (every 15 min), `ops_notifier`

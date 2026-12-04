@@ -10,3 +10,7 @@ roles:
     model_id: us.anthropic.claude-sonnet-4-6
     max_tokens: 2000
     temperature: 0.0
+  analyst:         # Q&A in #inv-ask and threads (tool-use loop in the worker Lambda)
+    model_id: us.anthropic.claude-sonnet-4-6
+    max_tokens: 2000
+    temperature: 0.2

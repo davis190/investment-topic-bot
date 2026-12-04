@@ -131,6 +131,9 @@ Resources:
               Resource:
                 - arn:aws:bedrock:*::foundation-model/*
                 - !Sub arn:aws:bedrock:*:${AWS::AccountId}:inference-profile/*
+            - Effect: Allow      # Q&A web search (AgentCore managed tool, $7/1k)
+              Action: bedrock-agentcore:InvokeWebSearch
+              Resource: !Sub arn:aws:bedrock-agentcore:${AWS::Region}:aws:tool/web-search.v1
             - Effect: Allow      # Anthropic models are billed through AWS Marketplace
               Action: aws-marketplace:ViewSubscriptions
               Resource: "*"

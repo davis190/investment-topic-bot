@@ -291,6 +291,7 @@ HELP = f"""*Investment bot* — `/inv <command>`
 • `list [holding|watch|private|interest]` · `show <company>` · `remove <company>`
 • `position <company> 12 @ 118.40` (or `none`)
 • `set …` — see below
+• `ask <question>` — e.g. `/inv ask why is NVDA down today?` (or post in #inv-ask, or reply in any bot thread)
 • `status` · `sources` (check news/data sources from AWS)
 Or just write it: “I bought 15 NVDA at 118.40, watching AMD” — or DM me a positions screenshot.
 

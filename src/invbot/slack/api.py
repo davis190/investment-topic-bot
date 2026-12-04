@@ -72,7 +72,31 @@ def post(channel: str, text: str, *, thread_ts: str | None = None, blocks: list 
         payload["thread_ts"] = thread_ts
     if blocks:
         payload["blocks"] = blocks
-    return call("chat.postMessage", **payload)
+    data = call("chat.postMessage", **payload)
+    if not thread_ts:          # replies under the bot's own posts are conversations with the bot
+        mark_thread(data["channel"], data["ts"])
+    return data
+
+
+def mark_thread(channel: str, ts: str) -> None:
+    try:
+        from invbot import state
+
+        state.put(f"BOTTHREAD#{channel}#{ts}", "-", {"at": ts}, ttl_seconds=30 * 86400)
+    except Exception:
+        log.exception("could not record bot thread")
+
+
+def thread_history(channel: str, thread_ts: str, exclude_ts: str | None = None, limit: int = 20) -> str:
+    """Earlier messages in a thread as 'bot:'/'user:' lines (newest last, trimmed)."""
+    data = _get("conversations.replies", channel=channel, ts=thread_ts, limit=limit)
+    lines = []
+    for m in data.get("messages", []):
+        if m.get("ts") == exclude_ts:
+            continue
+        who = "bot" if m.get("bot_id") else "user"
+        lines.append(f"{who}: {(m.get('text') or '').strip()[:1500]}")
+    return "\n".join(lines)[-6000:]
 
 
 
