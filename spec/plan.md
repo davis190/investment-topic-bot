@@ -22,7 +22,7 @@ the bot gives information and flags things to review. It never trades and never 
 | 8 | Upload companies and positions as text or screenshots | Intake agent parses text or images into watch records; you confirm before anything is saved |
 | + | Low cost, safe model swaps | Same pattern as ffagent: serverless, nothing always on, tiered models, evals, spend guard |
 
-## 2. Verified facts (checked 2026-12-04, from a home connection — re-check from Lambda in Phase 0)
+## 2. Verified facts (checked 2026-12-04 from a home connection, then **all 9 OK from Lambda** in invbot-prod the same day)
 
 | Source | Result | Notes |
 |---|---|---|
@@ -286,7 +286,7 @@ Secrets in SSM under `/invbot/` (Slack tokens, Finnhub key, EDGAR contact string
 Built: repo + pipeline + SAM stack (no AgentCore yet — arrives with Phase 1 agents); `/inv add|list|show|remove|set|position|status|sources|help`;
 deterministic add-line parser + SEC ticker resolution + ✅ Save confirm card (no model needed); deterministic cadence parser
 (`daily`, `weekdays`, `M/W/F 7am`, `weekly fri`); daily source health post to `#inv-ops` (and once right after the first deploy).
-Not yet: Bedrock — the new account was still "being verified" by AWS on 2026-12-04, so model access is checked in Phase 1.
+Bedrock opened the same day (see §10) — Phase 1 candidates are callable.
 
 Original checklist:
 - New AWS account + SSO profile; Budgets alarm; Bedrock model access requests
@@ -330,6 +330,6 @@ Original checklist:
 
 ## 10. Open items
 
-1. Bedrock access in account `184286897306` (AWS account verification was pending on 2026-12-04) — needed for Phase 1.
-2. Yahoo chart/RSS and Google News from Lambda IPs — the first `#inv-ops` source health post answers this.
-3. Weekends: weekday digests skip Sat/Sun (only the Saturday weekly) — assumed yes.
+1. Bedrock: verified later on 2026-12-04 — DeepSeek v3.2, GLM 5, Sonnet 4.6, Nova 2 Lite callable; Claude 5.x and GLM 5.3
+   gated (AccessDenied). Request access to Claude 5.x if evals want it.
+2. Weekends: weekday digests skip Sat/Sun (only the Saturday weekly) — assumed yes.
