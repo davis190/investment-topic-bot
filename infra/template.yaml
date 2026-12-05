@@ -122,6 +122,7 @@ Resources:
         - S3CrudPolicy: { BucketName: !Ref DataBucket }
         - DynamoDBCrudPolicy: { TableName: !Ref StateTable }
         - SSMParameterWithSlashPrefixReadPolicy: { ParameterName: !Sub "${SsmPrefix}/*" }
+        - SQSSendMessagePolicy: { QueueName: !GetAtt WorkQueue.QueueName }   # collect fans out one message per watch
         - Statement:
             - Effect: Allow
               Action: ssm:GetParameter
