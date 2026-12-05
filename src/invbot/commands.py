@@ -260,7 +260,7 @@ class Commands:
             return Reply(f"Unknown relationship `{rest}` — use one of {', '.join(RELATIONSHIPS)}.")
         watches = [w for w in self.reg.all() if not want or w.relationship == want]
         if not watches:
-            return Reply("Nothing tracked yet — `/inv add NVDA holding 12 @ 118.40`.")
+            return Reply("Nothing tracked yet — tell me something like “I own 12 NVDA at 118.40, watching AMD”.")
         out = []
         for rel in RELATIONSHIPS:
             group = [w for w in watches if w.relationship == rel]
@@ -272,7 +272,7 @@ class Commands:
     def show(self, rest: str) -> Reply:
         w = self.reg.find(rest) if rest else None
         if not w:
-            return Reply(f"No watch matches `{rest}` — see `/inv list`.")
+            return Reply(f"No watch matches `{rest}` — ask me what you're tracking.")
         rows = [f"*{w.label()}*  `{w.id}`", f"Relationship: {REL_LABEL[w.relationship]}"]
         if w.cik:
             rows.append(f"SEC CIK: {w.cik}")
@@ -313,7 +313,7 @@ class Commands:
         if not w:
             return Reply(f"No watch matches `{rest}`.")
         self.reg.remove(w.id)
-        return Reply(f"Removed *{w.label()}*. `/inv add` brings it back (thesis and settings are not kept).")
+        return Reply(f"Removed *{w.label()}*. Re-add it any time (thesis and settings are not kept).")
 
     def position(self, rest: str) -> Reply:
         ref, _, val = rest.partition(" ")
@@ -325,7 +325,7 @@ class Commands:
             w.position = None
             self.reg.save(w)
             return Reply(f"Cleared the position on *{w.label()}* (still {REL_LABEL[w.relationship].lower()}; "
-                         f"`/inv set {w.id} relationship watch` if you sold out).")
+                         "tell me what it is now if you sold out).")
         m = POSITION_RE.fullmatch(val)
         if not m:
             return Reply("Write it as `12 @ 118.40` (shares @ cost basis per share).")
