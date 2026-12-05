@@ -20,7 +20,9 @@ Plan, architecture, and decisions: [`spec/plan.md`](spec/plan.md). Developer gui
 | `#inv-ask` | Q&A (Phase 1) |
 | `#inv-ops` | Source health, errors, budget |
 
-`/inv help` lists commands. Examples: `/inv add NVDA holding 12 @ 118.40`, `/inv add "Scale AI" private scale.com`,
+Just @mention the bot (or DM it, or post in #inv-ask) in plain words — "I bought 15 NVDA at 118, watching AMD",
+"stop following AMD", "alert me if NVDA drops below 100", a positions screenshot, or a question. Changes come back
+as a confirm card. Exact commands also work: `/inv help` lists them. Examples: `/inv add NVDA holding 12 @ 118.40`, `/inv add "Scale AI" private scale.com`,
 `/inv set nvda trim_above 220`, `/inv show nvda`, `/inv sources`.
 
 ## Development

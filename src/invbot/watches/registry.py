@@ -52,12 +52,14 @@ class Registry:
         starts = [w for w in watches if w.name.lower().startswith(r)]
         return starts[0] if len(starts) == 1 else None
 
-    def save(self, w: Watch) -> Watch:
+    def save(self, w: Watch, *, merge: bool = False) -> Watch:
+        """merge=True (re-adding from intake): keep earlier settings the new row leaves empty.
+        merge=False (edits): save exactly what's given, so clearing a field sticks."""
         now = datetime.now(UTC).isoformat(timespec="seconds")
         old = self.get(w.id)
         w.created_at = (old.created_at if old else None) or now
         w.updated_at = now
-        if old:   # re-adding keeps what was set before unless the new row sets it
+        if old and merge:   # re-adding keeps what was set before unless the new row sets it
             for f in ("thesis", "aliases", "exclude_terms", "competitors", "triggers", "cadence", "channel",
                       "domain", "position"):
                 if not getattr(w, f):

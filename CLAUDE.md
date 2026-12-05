@@ -13,7 +13,7 @@ Sibling project and source of most patterns: `~/Personal/fantasy-dynasty-agent` 
     `triage.py` (prompt + importance), `store.py` (DynamoDB items, S3 seen-sets, triage logs), `items.py`
   - `jobs.py` — scheduled jobs (collect fan-out, alerts, quotes, close snapshot, digests, feedback)
   - `agent.py` — Q&A analyst: Converse tool loop, tools, figure grounding, link aliasing; `slackfmt.py`
-  - `digest.py` (formatting), `signals.py` (triggers, P/L), `intake.py` (free text/screenshots → rows),
+  - `digest.py` (formatting), `signals.py` (triggers, P/L), `intake.py` (plain language/screenshots → change/read/question route),
     `models.py` (roles, Converse, cost), `budget.py` (spend guard)
   - `handlers/` — `slack_ingress` (verify + enqueue, <3 s), `worker` (SQS), `dispatcher` (every 15 min), `ops_notifier`
   - `state.py` — DynamoDB single table; key layout in the module docstring
@@ -37,7 +37,8 @@ Sibling project and source of most patterns: `~/Personal/fantasy-dynasty-agent` 
   stock/insider-transactions, stock/metric, stock/profile2. Paid (403): stock/candle, upgrade-downgrade, price-target.
 - Prices, P/L, and signals are computed by code; agents explain them and never invent numbers.
 - No "buy now"/"sell now" language — "consider adding/trimming", "review thesis", always with reasons.
-- Nothing is saved from intake until the user presses ✅ Save on the confirm card.
+- Nothing changes from plain language (adds or edits) until the user presses ✅ Save on the confirm card.
+  Exact commands (`remove amd`, `set nvda move_pct 5`) apply directly.
 - Model IDs only in `config/models.yaml`; prices in `config/model_prices.yaml` (never guessed — missing = unpriced).
 - Every triaged item (materiality 0 too) is logged to S3 `news/triage/{date}/` — the source for triage eval labels.
 - Keep idle cost near zero: no always-on compute, no VPC/NAT.

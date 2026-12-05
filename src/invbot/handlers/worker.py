@@ -16,16 +16,14 @@ from invbot.watches.registry import Registry
 log = logging.getLogger()
 log.setLevel(logging.INFO)
 
-ADD_HINT = re.compile(r"^(add|track|follow|watch|i (just )?(bought|own|sold|hold|invested|added|picked up))\b|"
-                      r"\b(\d[\d,.]* shares?|@ ?\$?\d)", re.IGNORECASE)
 
 
 def commands() -> Commands:
-    from invbot.intake import extract
+    from invbot.intake import extract, route
 
     store = get_storage()
     return Commands(Registry(), tickers=lambda: sec.ticker_map(store), health=lambda: run_health(post=False),
-                    extractor=extract)
+                    extractor=extract, router=route)
 
 
 def run_health(post: bool = True) -> str:
@@ -51,8 +49,26 @@ def handle_slash(msg: dict) -> None:
     if text.lower().startswith("ask "):
         slack.respond(msg["response_url"], ask(text[4:].strip()))
         return
-    reply = commands().run(text)
+    cmds = commands()
+    reply = cmds.exact(text) if text else cmds.run("help")
+    if reply is None:
+        reply = _natural(cmds, text, [], None)
+    if reply is None:
+        slack.respond(msg["response_url"], ask(text))
+        return
     slack.respond(msg["response_url"], reply.text, reply.blocks)
+
+
+def _natural(cmds: Commands, text: str, images: list, history: str | None):
+    from invbot.models import BudgetStop
+
+    try:
+        return cmds.natural(text, images, history)
+    except BudgetStop:
+        raise
+    except Exception as e:  # noqa: BLE001 — a routing failure falls through to the analyst
+        log.warning("router failed: %s", e)
+        return None
 
 
 def ask(question: str, history: str | None = None) -> str:
@@ -100,9 +116,6 @@ def handle_interaction(payload: dict) -> None:
             {"type": "section", "text": {"type": "mrkdwn", "text": reply.text}}])
 
 
-COMMAND_WORDS = {"help", "add", "list", "ls", "show", "remove", "rm", "set", "position", "pos", "status", "sources"}
-
-
 def handle_event(ev: dict) -> None:
     if ev.get("type") == "reaction_added":
         jobs.record_reaction(ev)
@@ -112,34 +125,42 @@ def handle_event(ev: dict) -> None:
         text = text[4:].strip()
     thread = ev.get("thread_ts") or ev.get("ts")
     cmds = commands()
-    first = text.split(maxsplit=1)[0].lower() if text else ""
     channel = ev["channel"]
     slack.mark_thread(channel, thread)            # follow-ups in this thread don't need an @mention
-    if first in COMMAND_WORDS:
-        reply = cmds.run(text)
-    elif not text and not ev.get("files"):
+    if not text and not ev.get("files"):
         reply = cmds.run("help")
     else:
-        reply = None
-        images, notes = slack.download_images(ev.get("files"))
-        if images or ADD_HINT.search(text):           # looks like a list update → intake model first
-            reply = cmds.free_text(text, images)
-        if reply is None:
-            placeholder = slack.post(channel, "_looking into it…_", thread_ts=thread)
-            history = None
-            if ev.get("thread_ts"):
-                try:
-                    history = slack.thread_history(channel, ev["thread_ts"], exclude_ts=ev.get("ts"))
-                except Exception as e:  # noqa: BLE001
-                    log.warning("thread history failed: %s", e)
-            answer = ask(text or "(screenshot attached)", history)
-            if notes:
-                answer += "\n" + "\n".join(f"_({n})_" for n in notes)
-            slack.update(channel, placeholder["ts"], answer)
-            return
-        if notes:
-            reply.text += "\n" + "\n".join(f"_({n})_" for n in notes)
-    slack.post(channel, reply.text, thread_ts=thread, blocks=reply.blocks)
+        reply = cmds.exact(text) if text else None
+    if reply is not None:                         # well-formed command: no model call
+        slack.post(channel, reply.text, thread_ts=thread, blocks=reply.blocks)
+        return
+
+    # Plain language: the router decides change (confirm card) / read / question (analyst).
+    placeholder = slack.post(channel, "_on it…_", thread_ts=thread)
+    images, notes = slack.download_images(ev.get("files"))
+    history = None
+    if ev.get("thread_ts"):
+        try:
+            history = slack.thread_history(channel, ev["thread_ts"], exclude_ts=ev.get("ts"))
+        except Exception as e:  # noqa: BLE001
+            log.warning("thread history failed: %s", e)
+    suffix = ("\n" + "\n".join(f"_({n})_" for n in notes)) if notes else ""
+    from invbot.models import BudgetStop
+
+    try:
+        reply = _natural(cmds, text, images, history)
+    except BudgetStop:
+        slack.update(channel, placeholder["ts"], ":moneybag: I've hit today's model spend limit — exact "
+                     "commands (`list`, `add NVDA holding`, …) still work.")
+        return
+    if reply is not None:
+        blocks = reply.blocks
+        if blocks and notes:
+            blocks = [*blocks, {"type": "context", "elements": [{"type": "mrkdwn", "text": suffix.strip()}]}]
+        slack.update(channel, placeholder["ts"], reply.text + suffix, blocks=blocks)
+        return
+    answer = ask(text or "(screenshot attached)", history)
+    slack.update(channel, placeholder["ts"], answer + suffix)
 
 
 JOBS = {"source_health": lambda _m: run_health(post=True),

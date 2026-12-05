@@ -1,6 +1,5 @@
 from invbot.agent import expand_links, tool_config, ungrounded_figures
 from invbot.handlers.slack_ingress import should_handle
-from invbot.handlers.worker import ADD_HINT
 
 
 def test_grounding_accepts_rounding_and_units():
@@ -34,10 +33,3 @@ def test_routing():
     assert should_handle(top, "UBOT", in_thread, ask_channel="CASK")
     assert not should_handle({**top, "channel": "COTHER"}, "UBOT", in_thread, ask_channel="CASK")
     assert should_handle({"type": "reaction_added", "item": {}})
-
-
-def test_add_hint():
-    assert ADD_HINT.search("I bought 10 nvda at 120")
-    assert ADD_HINT.search("add AMD to my watch list")
-    assert ADD_HINT.search("15 shares @ $118")
-    assert not ADD_HINT.search("why is nvidia down today?")

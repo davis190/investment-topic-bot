@@ -352,6 +352,11 @@ Original checklist:
   instead of AgentCore Memory. Revisit if we need multi-agent, long sessions, or AgentCore Evaluations.
 - 2026-12-04: Finnhub free tier has no candles/upgrades/price targets → Yahoo chart for bars (Finnhub quote fallback),
   analyst changes from recommendation-trend deltas.
+- 2026-12-04: **No slash commands needed.** @mention/DM/#inv-ask text goes: well-formed exact command (no model) →
+  `intake.route` (Sonnet 4.6, ~1 s, one call: change / read / question, with the watch list and thread history)
+  → analyst. Every change (add, remove, set, position, bought/sold more) comes back as a confirm card; the model
+  only translates, code validates and does the math (weighted-average cost). Registry `save()` no longer merges
+  old fields except when re-adding, so clearing a field sticks.
 
 ## 10. Open items
 
