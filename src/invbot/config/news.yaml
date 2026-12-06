@@ -4,7 +4,9 @@ collect:
   every_hours_off: 6          # nights and weekends
   lookback_hours: 48          # ignore items older than this (feeds are rolling windows; dedupe covers repeats)
   max_new_per_watch: 15       # newest first; caps the first run and noisy names
-google_news_days: 2
+  private_lookback_days: 7    # small/private names: sparse coverage that Google indexes late
+  backfill_days: 30           # first collect for a watch: last 30 days, into the digest, never alerted
+google_news_days: 2           # normal runs; private watches use private_lookback_days
 competitor_items_per_run: 4   # private watches: newest competitor stories per competitor
 
 importance:
@@ -21,6 +23,7 @@ importance:
 digest:
   max_items_per_watch: 5
   item_ttl_days: 60
+  show_date_after_days: 2     # older stories (backfill, late-indexed) show their publish date
 
 # EDGAR 8-K item codes → materiality (rule-triaged; no model call). Other forms below.
 edgar:

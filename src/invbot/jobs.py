@@ -56,6 +56,8 @@ def collect_watch(msg: dict) -> None:
     items = result["items"]
     if items:
         news_store.put_items(items)
+    if result["meta"].get("backfill"):        # first 30 days of history → digest only, never alerts
+        items = []
     threshold = load_config("news")["importance"]["alert_min_importance"]
     for it in items:
         if it.importance >= threshold and state.claim_once(f"ALERT#{it.id}", 7 * 86400):
@@ -128,8 +130,7 @@ def _since(w: Watch, now: datetime) -> datetime:
     last = state.get("DIGESTED", w.id)
     if last:
         return datetime.fromisoformat(last["at"])
-    days = 7 if w.effective_cadence == "weekly" else 1
-    return now - timedelta(days=days)
+    return now - timedelta(days=7)        # first digest: covers the backfill whenever it ran
 
 
 def run_digest(msg: dict, now: datetime | None = None) -> None:
@@ -153,6 +154,9 @@ def run_digest(msg: dict, now: datetime | None = None) -> None:
 
 
 def post_digest(channel: str, entries: list[tuple[Watch, list[dict], dict]], now: datetime) -> None:
+    if not any(items or (w.ticker and w.relationship == "holding") for w, items, _l in entries):
+        log.info("digest %s: nothing new, not posting", channel)       # private names are quiet for weeks
+        return
     text = digest.overview(channel, now.astimezone(CT), entries)
     top = slack.post(channel, text, blocks=digest.blocks_for(text))
     for w, items, latest in entries:

@@ -15,9 +15,9 @@ from invbot.news.items import Item
 from invbot.settings import load_config
 from invbot.storage import Storage, read_json, write_json
 
-SEEN_DAYS = 7
+SEEN_DAYS = 10                  # > private_lookback_days, so the window never re-admits a seen story
 ITEM_FIELDS = ("watch_id", "source", "title", "url", "published", "kind", "about", "subject", "event",
-               "materiality", "direction", "summary", "importance")
+               "materiality", "direction", "summary", "importance", "collected")
 
 
 def load_seen(store: Storage, watch_id: str) -> dict:
@@ -49,18 +49,22 @@ def put_items(items: list[Item]) -> None:
 
 
 def items_since(watch_id: str, since: datetime) -> list[dict]:
+    """Items *collected* since `since` (a late-indexed or backfilled story counts when we found it).
+    The sort key is the publish time, so read back to the oldest a collect can reach, then filter."""
     from boto3.dynamodb.conditions import Key
 
     from invbot import state
 
-    out, kwargs = [], {"KeyConditionExpression": Key("pk").eq(f"ITEM#{watch_id}") & Key("sk").gte(since.isoformat()),
+    reach = since - timedelta(days=load_config("news")["collect"]["backfill_days"] + 1)
+    out, kwargs = [], {"KeyConditionExpression": Key("pk").eq(f"ITEM#{watch_id}") & Key("sk").gte(reach.isoformat()),
                        "ScanIndexForward": False}
     while True:
         resp = state.table().query(**kwargs)
         out.extend(state.from_ddb(i) for i in resp["Items"])
         if "LastEvaluatedKey" not in resp:
-            return out
+            break
         kwargs["ExclusiveStartKey"] = resp["LastEvaluatedKey"]
+    return [i for i in out if (i.get("collected") or i.get("published", "")) >= since.isoformat()]
 
 
 def queue_alert(item: dict) -> None:

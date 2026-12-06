@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 
 from invbot.settings import load_config
 from invbot.signals import price_line
@@ -17,13 +17,29 @@ def link(url: str | None, label: str) -> str:
     return f"<{url}|{label}>" if url else label
 
 
+def when_tag(it: dict) -> str:
+    """' (Nov 12)' for stories published well before we found them (backfill, late indexing)."""
+    try:
+        pub = datetime.fromisoformat(it["published"])
+        found = datetime.fromisoformat(it.get("collected") or it["published"])
+    except (KeyError, TypeError, ValueError):
+        return ""
+    if pub.tzinfo is None:
+        pub = pub.replace(tzinfo=UTC)
+    if found.tzinfo is None:
+        found = found.replace(tzinfo=UTC)
+    if found - pub < timedelta(days=load_config("news")["digest"]["show_date_after_days"]):
+        return ""
+    return f" ({pub.strftime('%b %-d')})"
+
+
 def item_line(it: dict) -> str:
     icon = ICON.get(it.get("direction"), ":white_circle:")
     text = it.get("summary") or it.get("title", "")
     if it.get("materiality", 0) >= 3:
         text = f"*{text}*"
     comp = f"_{it['subject']}:_ " if it.get("about") == "competitor" and it.get("subject") else ""
-    return f"{icon} {comp}{text} — {link(it.get('url'), it.get('source') or 'source')}"
+    return f"{icon} {comp}{text}{when_tag(it)} — {link(it.get('url'), it.get('source') or 'source')}"
 
 
 def rank(items: list[dict]) -> list[dict]:

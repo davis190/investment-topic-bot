@@ -357,6 +357,11 @@ Original checklist:
   → analyst. Every change (add, remove, set, position, bought/sold more) comes back as a confirm card; the model
   only translates, code validates and does the math (weighted-average cost). Registry `save()` no longer merges
   old fields except when re-adding, so clearing a field sticks.
+- 2026-12-05: **Backfill + quiet names.** A watch's first collect reads the last 30 days (Google/Finnhub/EDGAR, newest
+  15 new items) into the digest and never alerts. Private watches read 7 days every run (sparse, late-indexed
+  coverage); seen-sets keep 10 days. Digests select items by *collected* time, so late or backfilled stories show
+  up (with their publish date). A digest with no news and no priced holdings isn't posted — private names are
+  expected to be quiet for weeks.
 
 ## 10. Open items
 

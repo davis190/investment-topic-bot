@@ -76,8 +76,8 @@ def google_query(w: Watch, *, name: str | None = None) -> str:
     return q
 
 
-def google_news(w: Watch, *, name: str | None = None) -> list[Item]:
-    days = load_config("news")["google_news_days"]
+def google_news(w: Watch, *, name: str | None = None, days: int | None = None) -> list[Item]:
+    days = days or load_config("news")["google_news_days"]
     q = urllib.parse.quote(f"{google_query(w, name=name)} when:{days}d")
     url = f"https://news.google.com/rss/search?q={q}&hl=en-US&gl=US&ceid=US:en"
     resp = client().get(url)
@@ -98,11 +98,11 @@ def yahoo_rss(w: Watch) -> list[Item]:
     return parse_rss(resp.content, w.id, "Yahoo Finance")
 
 
-def finnhub_news(w: Watch, now: datetime | None = None) -> list[Item]:
+def finnhub_news(w: Watch, now: datetime | None = None, days: int = 2) -> list[Item]:
     from invbot.secrets import finnhub_key
 
     now = now or datetime.now(UTC)
-    frm = (now - timedelta(days=2)).date().isoformat()
+    frm = (now - timedelta(days=days)).date().isoformat()
     url = (f"https://finnhub.io/api/v1/company-news?symbol={w.ticker}&from={frm}&to={now.date().isoformat()}"
            f"&token={finnhub_key()}")
     resp = client().get(url)

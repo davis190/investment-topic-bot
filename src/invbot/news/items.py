@@ -29,6 +29,7 @@ class Item:
     summary: str = ""
     importance: int = 0
     triaged_by: str | None = None  # model id | "rule"
+    collected: str | None = None   # ISO UTC — when we picked it up (digests select on this)
     extra: dict = field(default_factory=dict)
 
     def to_dict(self) -> dict:
