@@ -59,7 +59,7 @@ def collect_watch(msg: dict) -> None:
     if result["meta"].get("backfill"):        # first 30 days of history → digest only, never alerts
         items = []
     threshold = load_config("news")["importance"]["alert_min_importance"]
-    for it in items:
+    for it in items:                          # repeats never reach here (collect drops them)
         if it.importance >= threshold and state.claim_once(f"ALERT#{it.id}", 7 * 86400):
             send_alert(w, it.to_dict())
     if result["meta"].get("budget_stop") and state.claim_once(f"BUDGETSTOP#{datetime.now(UTC).date()}"):
@@ -73,6 +73,10 @@ def send_alert(w: Watch, item: dict, now: datetime | None = None) -> None:
     if not in_alert_hours(now):
         news_store.queue_alert({**item, "watch_id": w.id})
         return
+    story = item.get("story") or item["id"]
+    if story == item["id"] and not state.claim_once(f"ALERTSTORY#{story}", 7 * 86400):
+        return                                # same story already alerted (e.g. two outlets queued overnight)
+    news_store.record_alert(w.id, w.label(), item)
     resp = slack.post(ALERTS, digest.alert_text(w, item, _latest(w)))
     state.put(f"FEEDMSG#{resp['channel']}#{resp['ts']}", "-", {"watch_id": w.id, "item_ids": [item["id"]]},
               ttl_seconds=60 * 86400)

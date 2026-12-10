@@ -32,7 +32,7 @@ LENS = {
 
 PROMPT = """Company: {label}{domain}
 Relationship: {rel}. {lens}
-{thesis}{competitors}{exclude}
+{thesis}{competitors}{exclude}{known}
 Items (numbered):
 {items}
 
@@ -52,8 +52,19 @@ For EVERY item return one object:
      // 0 = noise, opinion pieces, recaps, unrelated
   "direction": "helps"|"hurts"|"neutral"|"unclear",   // for this investor's position / thesis
   "summary": "one plain sentence: what happened (and why it matters to them if obvious)",
-  "same_as": <number of an EARLIER item reporting the same event, else null>}}
+  "same_as": <number of an EARLIER item in this list reporting the same event, else null>,
+  "story": "<K-id of a KNOWN STORY this item is about, else null>",
+  "new_development": true | false}}
+     // Big stories run for days across every outlet. If an item covers a KNOWN STORY (or an earlier item), it is
+     // a repeat — rewordings, other outlets, recaps, analysis, reactions, "what it means" pieces are all repeats.
+     // new_development = true ONLY when it reports a materially new FACT about that story (e.g. talks → deal
+     // signed or called off, a new number, a regulator acts, the date changes). Otherwise false.
 Return a JSON array, nothing else."""
+
+KNOWN = """
+KNOWN STORIES (already reported to them — do not treat as new):
+{lines}
+"""
 
 
 def _items_block(items: list[Item]) -> str:
@@ -65,8 +76,18 @@ def _items_block(items: list[Item]) -> str:
     return "\n".join(lines)
 
 
-def build_prompt(w: Watch, items: list[Item]) -> str:
+def known_block(known: list[dict]) -> str:
+    """known: [{"key": "K1", "summary", "first", "watch"?}] — this company's recent stories + recent alerts."""
+    if not known:
+        return ""
+    lines = [f"{k['key']}. ({k.get('first', '')[:10]}{', ' + k['watch'] if k.get('watch') else ''}) {k['summary']}"
+             for k in known]
+    return KNOWN.format(lines="\n".join(lines))
+
+
+def build_prompt(w: Watch, items: list[Item], known: list[dict] | None = None) -> str:
     return PROMPT.format(
+        known=known_block(known or []),
         label=w.label(), domain=f" — website {w.domain}" if w.domain else "",
         rel=REL_LABEL.get(w.relationship, w.relationship), lens=LENS.get(w.relationship, LENS["interest"]),
         thesis=f"Their thesis: {w.thesis}\n" if w.thesis else "",
@@ -75,8 +96,9 @@ def build_prompt(w: Watch, items: list[Item]) -> str:
         items=_items_block(items))
 
 
-def apply(w: Watch, items: list[Item], results: list[dict], model: str) -> None:
+def apply(w: Watch, items: list[Item], results: list[dict], model: str, known: list[dict] | None = None) -> None:
     by_i = {int(r.get("i", 0)): r for r in results if isinstance(r, dict)}
+    known_ids = {k["key"]: k["story"] for k in known or []}
     for n, it in enumerate(items, 1):
         r = by_i.get(n)
         if not r:
@@ -90,21 +112,30 @@ def apply(w: Watch, items: list[Item], results: list[dict], model: str) -> None:
             it.materiality = 0
         if it.about == "unrelated":
             it.materiality = 0
+        it.story = it.id
+        key = str(r.get("story") or "").strip()
         dup = r.get("same_as")
-        if isinstance(dup, int) and 0 < dup < n and by_i.get(dup, {}).get("about") != "unrelated":
+        if key in known_ids and it.about != "unrelated":
+            it.story = known_ids[key]
+            it.repeat = not bool(r.get("new_development"))
+        elif isinstance(dup, int) and 0 < dup < n and by_i.get(dup, {}).get("about") != "unrelated":
             it.extra["same_as"] = items[dup - 1].id
-            it.materiality = 0               # the earlier item carries the story
+            it.story = items[dup - 1].story or items[dup - 1].id
+            it.repeat = True                 # the earlier item carries the story
+            it.materiality = 0
         it.direction = r.get("direction") or "unclear"
         it.summary = (r.get("summary") or it.title).strip()
         it.triaged_by = model
 
 
-def triage(w: Watch, items: list[Item], *, override: str | None = None, chunk: int = 20) -> dict:
-    """Fills triage fields in place. Returns metering info."""
+def triage(w: Watch, items: list[Item], *, override: str | None = None, chunk: int = 20,
+           known: list[dict] | None = None) -> dict:
+    """Fills triage fields in place. Returns metering info. `known`: see known_block (each also has "story")."""
     total = {"cost_usd": 0.0, "calls": 0, "model": None}
+    known = list(known or [])
     for start in range(0, len(items), chunk):
         part = items[start:start + chunk]
-        text, meta = converse("triage", [{"text": build_prompt(w, part)}], system=SYSTEM, override=override)
+        text, meta = converse("triage", [{"text": build_prompt(w, part, known)}], system=SYSTEM, override=override)
         total["calls"] += 1
         total["model"] = meta["model"]
         total["cost_usd"] += meta["cost_usd"] or 0
@@ -113,7 +144,11 @@ def triage(w: Watch, items: list[Item], *, override: str | None = None, chunk: i
         except ValueError:
             log.warning("triage: unparseable reply for %s: %s", w.id, text[:300])
             continue
-        apply(w, part, results if isinstance(results, list) else [results], meta["model"])
+        apply(w, part, results if isinstance(results, list) else [results], meta["model"], known)
+        for it in part:                      # later chunks see this chunk's new stories
+            if it.triaged_by and it.materiality >= 1 and not it.repeat and it.about != "unrelated":
+                known.append({"key": f"K{len(known) + 1}", "story": it.story, "summary": it.summary,
+                              "first": it.published})
     return total
 
 

@@ -30,6 +30,8 @@ class Item:
     importance: int = 0
     triaged_by: str | None = None  # model id | "rule"
     collected: str | None = None   # ISO UTC — when we picked it up (digests select on this)
+    story: str | None = None       # story id: first item's id; repeats/new developments carry the original's
+    repeat: bool = False           # same story as one already known, nothing materially new → no alert/digest
     extra: dict = field(default_factory=dict)
 
     def to_dict(self) -> dict:

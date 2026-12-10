@@ -27,9 +27,9 @@ def test_backfill_then_private_window(monkeypatch, tmp_path):
         windows.append(days)
         return [s for s in stories if s.published >= (NOW - timedelta(days=days)).isoformat()]
 
-    def fake_triage(w, items, override=None):
+    def fake_triage(w, items, override=None, known=None):
         for it in items:
-            it.triaged_by, it.materiality, it.about = "m", 2, "company"
+            it.triaged_by, it.materiality, it.about, it.story = "m", 2, "company", it.id
         return {"cost_usd": 0.0}
 
     monkeypatch.setattr(fetch, "google_news", fake_google)

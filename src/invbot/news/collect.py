@@ -9,7 +9,7 @@ from datetime import UTC, datetime, timedelta
 from invbot.models import BudgetStop
 from invbot.news import fetch, triage
 from invbot.news.items import Item, cluster, title_tokens
-from invbot.news.store import load_seen, log_triage, save_seen
+from invbot.news.store import known_stories, load_seen, log_triage, save_seen, update_stories
 from invbot.settings import load_config
 from invbot.storage import Storage
 from invbot.watches.model import Watch
@@ -95,7 +95,7 @@ def collect_watch(w: Watch, store: Storage, now: datetime | None = None, *, over
             "cost_usd": 0.0, "backfill": backfill}
     if new_news:
         try:
-            meta.update(triage.triage(w, new_news, override=override))
+            meta.update(triage.triage(w, new_news, override=override, known=known_stories(seen, w.id, now)))
         except BudgetStop as e:
             meta["budget_stop"] = str(e)
             new_news = []          # not marked seen → retried once the budget allows
@@ -108,8 +108,13 @@ def collect_watch(w: Watch, store: Storage, now: datetime | None = None, *, over
         seen["ids"][it.id] = it.published
         if it.kind == "news":
             seen["titles"].append([it.published, sorted(title_tokens(it.title))])
+    for it in new_filings:
+        it.story = it.id
+    update_stories(seen, triaged, now)
     save_seen(store, w.id, seen, now)
     log_triage(store, w.id, triaged, now)
-    keep = [i for i in triaged if i.materiality >= cfg["importance"]["digest_min_materiality"]]
+    repeats = sum(i.repeat for i in triaged)
+    meta["repeats"] = repeats
+    keep = [i for i in triaged if i.materiality >= cfg["importance"]["digest_min_materiality"] and not i.repeat]
     log.info("collect %s: %s, kept %d", w.id, meta, len(keep))
     return {"items": keep, "meta": meta}

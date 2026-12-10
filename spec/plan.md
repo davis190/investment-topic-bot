@@ -362,6 +362,10 @@ Original checklist:
   coverage); seen-sets keep 10 days. Digests select items by *collected* time, so late or backfilled stories show
   up (with their publish date). A digest with no news and no priced holdings isn't posted — private names are
   expected to be quiet for weeks.
+- 2026-12-10: **Story-level dedupe.** Each watch keeps its stories (14 days after last mention) in its seen-set;
+  triage sees them plus the last 4 days of alerts for any company (cross-company echoes) as KNOWN STORIES and
+  returns `story` + `new_development`. Repeats (rewordings, other outlets, recaps, analysis) are logged but never
+  alerted or digested; a materially new fact on a known story is kept. Alerts also claim once per story.
 
 ## 10. Open items
 
