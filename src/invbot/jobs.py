@@ -73,9 +73,16 @@ def send_alert(w: Watch, item: dict, now: datetime | None = None) -> None:
     if not in_alert_hours(now):
         news_store.queue_alert({**item, "watch_id": w.id})
         return
+    from invbot.news import triage
+
     story = item.get("story") or item["id"]
-    if story == item["id"] and not state.claim_once(f"ALERTSTORY#{story}", 7 * 86400):
-        return                                # same story already alerted (e.g. two outlets queued overnight)
+    if not state.claim_once(f"ALERTSTORY#{story}", 10 * 86400):
+        return            # one alert per story, ever: later developments go to the digest
+    recent = news_store.recent_alerts(now, days=news_store.ALERT_GATE_DAYS, watch_id=w.id, limit=20)
+    match = triage.already_alerted(w, item, recent)
+    if match is not None:
+        log.info("alert for %s suppressed — same as recent alert #%s: %s", w.id, match, item.get("summary"))
+        return
     news_store.record_alert(w.id, w.label(), item)
     resp = slack.post(ALERTS, digest.alert_text(w, item, _latest(w)))
     state.put(f"FEEDMSG#{resp['channel']}#{resp['ts']}", "-", {"watch_id": w.id, "item_ids": [item["id"]]},

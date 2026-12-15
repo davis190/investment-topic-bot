@@ -366,6 +366,11 @@ Original checklist:
   triage sees them plus the last 4 days of alerts for any company (cross-company echoes) as KNOWN STORIES and
   returns `story` + `new_development`. Repeats (rewordings, other outlets, recaps, analysis) are logged but never
   alerted or digested; a materially new fact on a known story is kept. Alerts also claim once per story.
+- 2026-12-15: Story dedupe leaked (NFLX World Cup rights alerted 5× over 4 days; overnight queue released 3 at
+  once). Added a **pre-send gate**: right before an alert posts, one focused triage-model question compares it
+  with this company's alerts from the last 10 days (fails open). **One alert per story, ever** — developments of
+  an alerted story go to the digest. Prompt: more detail/figures on the same deal is not a development;
+  scheduling announcements (earnings date) are materiality ≤ 1.
 
 ## 10. Open items
 

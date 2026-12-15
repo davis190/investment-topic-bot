@@ -63,10 +63,36 @@ def test_one_alert_per_story(monkeypatch):
     monkeypatch.setattr(jobs, "in_alert_hours", lambda now: True)
     monkeypatch.setattr(jobs, "_latest", lambda w: {})
     monkeypatch.setattr(jobs.news_store, "record_alert", lambda *a: None)
+    monkeypatch.setattr(jobs.news_store, "recent_alerts", lambda *a, **k: [])
+    from invbot.news import triage as t
+
+    gate = {"same": None}
+    monkeypatch.setattr(t, "already_alerted", lambda w, item, recent: gate["same"])
     monkeypatch.setattr(jobs.slack, "post", lambda ch, text, **k: posted.append(text) or {"channel": "C", "ts": "1"})
     item = {"id": "c", "story": "c", "summary": "AI revenue up 830%", "url": None, "source": "Yahoo"}
     jobs.send_alert(SPCX, item)
     jobs.send_alert(SPCX, item)                                  # queued twice overnight
     jobs.send_alert(SPCX, {**item, "id": "m", "story": "m", "summary": "Merger signed"})  # new story → alerts
     jobs.send_alert(SPCX, {**item, "id": "dev2", "story": "c", "summary": "Revenue restated"})   # development
-    assert len(posted) == 3
+    assert len(posted) == 2                                      # developments of an alerted story → digest only
+    gate["same"] = 1                                             # triage missed it; the pre-send check catches it
+    jobs.send_alert(SPCX, {**item, "id": "w2", "story": "w2", "summary": "Same deal, new outlet"})
+    assert len(posted) == 2
+
+
+def test_gate_parses_and_fails_open(monkeypatch):
+    from invbot.news import triage as t
+
+    recent = [{"sk": "2026-12-12T13:00", "summary": "Netflix won 2030/2034 World Cup rights"}]
+    item = {"summary": "Netflix lands World Cup rights for ~$4B", "title": "t"}
+    assert t.already_alerted(SPCX, item, []) is None
+    monkeypatch.setattr(t, "converse", lambda *a, **k: ('{"same_as": 1}', {}))
+    assert t.already_alerted(SPCX, item, recent) == 1
+    monkeypatch.setattr(t, "converse", lambda *a, **k: ('{"same_as": 7}', {}))
+    assert t.already_alerted(SPCX, item, recent) is None
+
+    def boom(*a, **k):
+        raise RuntimeError("bedrock down")
+
+    monkeypatch.setattr(t, "converse", boom)
+    assert t.already_alerted(SPCX, item, recent) is None

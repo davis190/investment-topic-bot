@@ -17,6 +17,7 @@ from invbot.storage import Storage, read_json, write_json
 
 STORY_DAYS = 14                 # a story stays "known" this long after its last mention
 ALERT_MEMORY_DAYS = 4           # recent alerts (any company) shown to triage, to catch cross-company echoes
+ALERT_GATE_DAYS = 10            # the pre-send check compares against this company's alerts this far back
 SEEN_DAYS = 10                  # > private_lookback_days, so the window never re-admits a seen story
 ITEM_FIELDS = ("watch_id", "source", "title", "url", "published", "kind", "about", "subject", "event",
                "materiality", "direction", "summary", "importance", "collected", "story", "repeat")
@@ -108,18 +109,20 @@ def record_alert(watch_id: str, label: str, item: dict) -> None:
     state.put("ALERTED", f"{datetime.now(UTC).isoformat()}#{item['id']}",
               {"watch_id": watch_id, "label": label, "story": item.get("story") or item["id"],
                "summary": item.get("summary") or item.get("title", ""), "published": item.get("published", "")},
-              ttl_seconds=ALERT_MEMORY_DAYS * 86400)
+              ttl_seconds=ALERT_GATE_DAYS * 86400)
 
 
-def recent_alerts(now: datetime) -> list[dict]:
+def recent_alerts(now: datetime, *, days: int = ALERT_MEMORY_DAYS, watch_id: str | None = None,
+                  limit: int = 25) -> list[dict]:
     from invbot import state
 
     try:
         rows = state.query("ALERTED")
     except Exception:  # noqa: BLE001 — no table locally/tests: no cross-company memory
         return []
-    cut = (now - timedelta(days=ALERT_MEMORY_DAYS)).isoformat()
-    return sorted((r for r in rows if r.get("sk", "") >= cut), key=lambda r: r.get("sk", ""), reverse=True)[:25]
+    cut = (now - timedelta(days=days)).isoformat()
+    rows = [r for r in rows if r.get("sk", "") >= cut and (watch_id is None or r.get("watch_id") == watch_id)]
+    return sorted(rows, key=lambda r: r.get("sk", ""), reverse=True)[:limit]
 
 
 def queue_alert(item: dict) -> None:

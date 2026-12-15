@@ -50,6 +50,7 @@ For EVERY item return one object:
      // 2 = clearly relevant development worth reading today
      // 1 = minor but on-topic
      // 0 = noise, opinion pieces, recaps, unrelated
+     // Scheduling announcements (an earnings date, a conference appearance) are 1 at most.
   "direction": "helps"|"hurts"|"neutral"|"unclear",   // for this investor's position / thesis
   "summary": "one plain sentence: what happened (and why it matters to them if obvious)",
   "same_as": <number of an EARLIER item in this list reporting the same event, else null>,
@@ -57,8 +58,9 @@ For EVERY item return one object:
   "new_development": true | false}}
      // Big stories run for days across every outlet. If an item covers a KNOWN STORY (or an earlier item), it is
      // a repeat — rewordings, other outlets, recaps, analysis, reactions, "what it means" pieces are all repeats.
-     // new_development = true ONLY when it reports a materially new FACT about that story (e.g. talks → deal
-     // signed or called off, a new number, a regulator acts, the date changes). Otherwise false.
+     // new_development = true ONLY when the situation itself CHANGED (talks → deal signed or called off, a
+     // regulator acts, a deal is revised). More detail on the same event — the price/fee being reported, extra
+     // figures, confirmation of a rumor, the same deal from another outlet — is NOT a new development.
 Return a JSON array, nothing else."""
 
 KNOWN = """
@@ -150,6 +152,35 @@ def triage(w: Watch, items: list[Item], *, override: str | None = None, chunk: i
                 known.append({"key": f"K{len(known) + 1}", "story": it.story, "summary": it.summary,
                               "first": it.published})
     return total
+
+
+GATE = """We already sent these alerts about {label} recently:
+{alerts}
+
+New alert candidate: {summary}
+Headline: {title}
+
+Is the candidate about the SAME underlying event/deal/announcement as any alert above — even if it adds
+details, figures, outlets, or analysis? Answer "different" only if it is a separate event, or the situation itself
+changed (e.g. a deal was signed or called off since the earlier alert).
+Reply with JSON only: {{"same_as": <number of the matching alert> or null}}"""
+
+
+def already_alerted(w: Watch, item: dict, recent: list[dict], *, override: str | None = None) -> int | None:
+    """Last check before an alert goes out: one focused question instead of a judgment buried in a batch.
+    Returns the number of the matching recent alert, else None. Fails open (None) on model trouble."""
+    if not recent:
+        return None
+    lines = "\n".join(f"{n}. ({a.get('sk', '')[:10]}) {a.get('summary', '')}" for n, a in enumerate(recent, 1))
+    prompt = GATE.format(label=w.label(), alerts=lines, summary=item.get("summary") or item.get("title", ""),
+                         title=item.get("title", ""))
+    try:
+        text, _meta = converse("triage", [{"text": prompt}], system=SYSTEM, override=override)
+        n = parse_json(text).get("same_as")
+    except Exception as e:  # noqa: BLE001 — never lose an alert because the check failed
+        log.warning("alert gate failed for %s: %s", w.id, e)
+        return None
+    return n if isinstance(n, int) and 1 <= n <= len(recent) else None
 
 
 def importance(w: Watch, it: Item) -> int:
