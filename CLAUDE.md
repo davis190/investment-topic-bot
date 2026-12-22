@@ -42,3 +42,13 @@ Sibling project and source of most patterns: `~/Personal/fantasy-dynasty-agent` 
 - Model IDs only in `config/models.yaml`; prices in `config/model_prices.yaml` (never guessed — missing = unpriced).
 - Every triaged item (materiality 0 too) is logged to S3 `news/triage/{date}/` — the source for triage eval labels.
 - Keep idle cost near zero: no always-on compute, no VPC/NAT.
+
+## Bugs & ideas (App Hub feedback)
+When asked "any bugs to fix?", "what's on the list?" or similar: read this app's open items from DynamoDB
+`apphub-feedback` in this app's own AWS account (us-east-1). Items: `pk` = `invbot`, `sk` = id (`FB-XXXXXX`), `text`,
+`status` (open | done | wontfix), `source`, `context` (Slack thread messages, page), `files` (keys in
+`s3://apphub-feedback-<account>/invbot/<id>/`). They come from "@inv log this bug …" (or "… log a feature …") in Slack — the whole thread when in one, else the message, with files — and App Hub. Bugs and ideas aren't split: decide when fixing.
+- List open: `aws dynamodb query --table-name apphub-feedback --key-condition-expression "pk = :a" --filter-expression "#s = :o" --expression-attribute-names '{"#s":"status"}' --expression-attribute-values '{":a":{"S":"invbot"},":o":{"S":"open"}}' --profile 184286897306_AWSAdministratorAccess`
+- Files: `aws s3 cp s3://apphub-feedback-<account>/invbot/<id>/ . --recursive --profile 184286897306_AWSAdministratorAccess`
+- After the fix is pushed: `aws dynamodb update-item --table-name apphub-feedback --key '{"pk":{"S":"invbot"},"sk":{"S":"FB-XXXXXX"}}' --update-expression "SET #s = :d, note = :n, updated_at = :t" --expression-attribute-names '{"#s":"status"}' --expression-attribute-values '{":d":{"S":"done"},":n":{"S":"<commit sha>: <what changed>"},":t":{"S":"<ISO time>"}}' --profile 184286897306_AWSAdministratorAccess`
+  (`wontfix` + a note for ones you decide against). Everyone's list, across apps: https://hub.claytondavis.dev/feedback

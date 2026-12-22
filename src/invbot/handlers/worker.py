@@ -120,6 +120,10 @@ def handle_event(ev: dict) -> None:
     if ev.get("type") == "reaction_added":
         jobs.record_reaction(ev)
         return
+    from invbot import feedback_log
+
+    if feedback_log.handle(ev):                   # "@inv log this bug …" → App Hub feedback, no model
+        return
     text = re.sub(r"<@[A-Z0-9]+>", "", ev.get("text") or "").strip()
     if text.lower().startswith("/inv"):
         text = text[4:].strip()

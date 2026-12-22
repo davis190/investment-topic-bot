@@ -36,6 +36,7 @@ Globals:
         DATA_BUCKET: !Ref DataBucket
         STATE_TABLE: !Ref StateTable
         AGENT_QUEUE_URL: !Ref WorkQueue
+        APPHUB_FEEDBACK_BUCKET: !Sub apphub-feedback-${AWS::AccountId}
         OPS_CHANNEL: !Ref OpsChannel
 
 Resources:
@@ -124,6 +125,12 @@ Resources:
         - SSMParameterWithSlashPrefixReadPolicy: { ParameterName: !Sub "${SsmPrefix}/*" }
         - SQSSendMessagePolicy: { QueueName: !GetAtt WorkQueue.QueueName }   # collect fans out one message per watch
         - Statement:
+            - Effect: Allow      # App Hub feedback: bugs and ideas (feedback_log.py; store made by App Hub's StackSet)
+              Action: dynamodb:PutItem
+              Resource: !Sub arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/apphub-feedback
+            - Effect: Allow
+              Action: s3:PutObject
+              Resource: !Sub arn:aws:s3:::apphub-feedback-${AWS::AccountId}/*
             - Effect: Allow
               Action: ssm:GetParameter
               Resource: !Sub arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter${FinnhubKeyParam}
