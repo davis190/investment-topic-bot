@@ -335,11 +335,21 @@ def system_prompt(ctx: Ctx) -> str:
 
 
 def _converse(ctx: Ctx, system: str, messages: list[dict], override: str | None) -> dict:
+    import time
+
+    from invbot.models import hub
+
     cfg = role_config("analyst", override)
-    resp = _bedrock().converse(modelId=cfg["model_id"], system=[{"text": system}], messages=messages,
-                               toolConfig=tool_config(),
-                               inferenceConfig={"maxTokens": cfg.get("max_tokens", 2000),
-                                                "temperature": cfg.get("temperature", 0.2)})
+    t0 = time.monotonic()
+    try:
+        resp = _bedrock().converse(modelId=cfg["model_id"], system=[{"text": system}], messages=messages,
+                                   toolConfig=tool_config(),
+                                   inferenceConfig={"maxTokens": cfg.get("max_tokens", 2000),
+                                                    "temperature": cfg.get("temperature", 0.2)})
+    except Exception:
+        hub(cfg["model_id"], None, "analyst", t0, ok=False)
+        raise
+    hub(cfg["model_id"], resp.get("usage"), "analyst", t0)
     ctx.model = cfg["model_id"]
     ctx.cost += cost_usd(cfg["model_id"], resp.get("usage", {})) or 0
     return resp

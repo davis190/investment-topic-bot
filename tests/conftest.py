@@ -4,6 +4,7 @@ import pytest
 
 os.environ.setdefault("AWS_DEFAULT_REGION", "us-east-1")
 os.environ.setdefault("INVBOT_SLACK_SIGNING_SECRET", "test-secret")
+os.environ["APPHUB_USAGE"] = "off"      # no App Hub events from tests
 
 TICKERS = {
     "NVDA": {"ticker": "NVDA", "cik": "0001045810", "name": "NVIDIA CORP"},

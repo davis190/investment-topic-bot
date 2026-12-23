@@ -120,6 +120,13 @@ Resources:
       Timeout: 300
       LoggingConfig: { LogGroup: !Ref WorkerLogs }
       Policies:
+        - Statement:      # App Hub usage + activity events: names and counts, never content
+            - Effect: Allow
+              Action: events:PutEvents
+              Resource: !Sub arn:aws:events:${AWS::Region}:*:event-bus/apphub-usage
+            - Effect: Allow
+              Action: ssm:GetParameter
+              Resource: !Sub arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter/apphub/usage_bus
         - S3CrudPolicy: { BucketName: !Ref DataBucket }
         - DynamoDBCrudPolicy: { TableName: !Ref StateTable }
         - SSMParameterWithSlashPrefixReadPolicy: { ParameterName: !Sub "${SsmPrefix}/*" }
@@ -162,6 +169,13 @@ Resources:
       Timeout: 60
       LoggingConfig: { LogGroup: !Ref DispatcherLogs }
       Policies:
+        - Statement:      # App Hub usage + activity events: names and counts, never content
+            - Effect: Allow
+              Action: events:PutEvents
+              Resource: !Sub arn:aws:events:${AWS::Region}:*:event-bus/apphub-usage
+            - Effect: Allow
+              Action: ssm:GetParameter
+              Resource: !Sub arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter/apphub/usage_bus
         - S3ReadPolicy: { BucketName: !Ref DataBucket }
         - SQSSendMessagePolicy: { QueueName: !GetAtt WorkQueue.QueueName }
         - DynamoDBCrudPolicy: { TableName: !Ref StateTable }

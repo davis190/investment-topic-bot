@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import contextvars
 import functools
 import json
 import logging
+import time
 
 from invbot.settings import load_config
 
@@ -40,6 +42,22 @@ class BudgetStop(RuntimeError):
     pass
 
 
+# App Hub LLM usage: who asked (Slack user, set per message by the worker). Token counts only, never content.
+CALLER = contextvars.ContextVar("apphub_caller", default=None)
+
+
+def hub(model: str, usage: dict | None, feature: str | None, t0: float, ok: bool = True) -> None:
+    try:
+        from invbot import apphub_usage
+
+        who = CALLER.get() or {}
+        apphub_usage.report(app="invbot", model=model, tokens=apphub_usage.tokens_from({"usage": usage or {}}),
+                            slack_user=who.get("user"), slack_team=who.get("team"), feature=feature, ok=ok,
+                            latency_ms=int((time.monotonic() - t0) * 1000))
+    except Exception as e:  # noqa: BLE001 — never let reporting break a reply
+        logging.getLogger(__name__).debug("apphub usage skipped: %s", type(e).__name__)
+
+
 def converse(role: str, content: list[dict], *, system: str | None = None, override: str | None = None,
              record_spend: bool = True) -> tuple[str, dict]:
     """One Converse call. Returns (text, {"model", "usage", "cost_usd"}). Raises BudgetStop past the hard cap."""
@@ -53,8 +71,14 @@ def converse(role: str, content: list[dict], *, system: str | None = None, overr
                                   "temperature": cfg.get("temperature", 0.0)}}
     if system:
         kwargs["system"] = [{"text": system}]
-    resp = _bedrock().converse(**kwargs)
+    t0 = time.monotonic()
+    try:
+        resp = _bedrock().converse(**kwargs)
+    except Exception:
+        hub(cfg["model_id"], None, role, t0, ok=False)
+        raise
     usage = resp.get("usage", {})
+    hub(cfg["model_id"], usage, role, t0)
     cost = cost_usd(cfg["model_id"], usage)
     if record_spend and cost:
         budget.add(cost)

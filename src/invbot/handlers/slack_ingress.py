@@ -93,7 +93,7 @@ def handler(event, _context):
     form = dict(urllib.parse.parse_qsl(body))
     if "command" in form:
         _enqueue({"kind": "slash", "text": form.get("text", ""), "channel_id": form.get("channel_id"),
-                  "user_id": form.get("user_id"), "response_url": form.get("response_url")})
+                  "team": form.get("team_id"), "user_id": form.get("user_id"), "response_url": form.get("response_url")})
         return _resp(200)
     if "payload" in form:
         _enqueue({"kind": "interaction", "payload": json.loads(form["payload"])})

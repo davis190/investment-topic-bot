@@ -45,6 +45,10 @@ def run_health(post: bool = True) -> str:
 
 
 def handle_slash(msg: dict) -> None:
+    from invbot import apphub_usage, models
+
+    models.CALLER.set({"user": msg.get("user_id"), "team": msg.get("team")})
+    apphub_usage.event(app="invbot", action="slash_command", slack_user=msg.get("user_id"), slack_team=msg.get("team"))
     text = (msg.get("text") or "").strip()
     if text.lower().startswith("ask "):
         slack.respond(msg["response_url"], ask(text[4:].strip()))
@@ -124,6 +128,10 @@ def handle_event(ev: dict) -> None:
 
     if feedback_log.handle(ev):                   # "@inv log this bug …" → App Hub feedback, no model
         return
+    from invbot import apphub_usage, models
+
+    models.CALLER.set({"user": ev.get("user"), "team": ev.get("team")})
+    apphub_usage.event(app="invbot", action="slack_message", slack_user=ev.get("user"), slack_team=ev.get("team"))
     text = re.sub(r"<@[A-Z0-9]+>", "", ev.get("text") or "").strip()
     if text.lower().startswith("/inv"):
         text = text[4:].strip()
