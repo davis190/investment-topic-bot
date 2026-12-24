@@ -57,3 +57,12 @@ def test_collect_buckets():
     sat = collect_keys(datetime(2026, 12, 12, 6, 0, tzinfo=UTC))
     assert len(sat) == 4 and all("#o" in k for k in sat)
     assert not any(j["job"] == "quotes" for j in due_jobs(datetime(2026, 12, 12, 18, 0, tzinfo=UTC), True))
+
+
+def test_resolve_channel_falls_back_to_unprefixed_name(monkeypatch):
+    from invbot.slack import api
+
+    monkeypatch.setattr(api, "channel_ids", lambda: {"portfolio": "C1", "inv-alerts": "C2"})
+    assert api.resolve_channel("inv-portfolio") == "C1"      # not renamed yet
+    assert api.resolve_channel("#inv-alerts") == "C2"      # renamed
+    assert api.resolve_channel("C9ABC") == "C9ABC"

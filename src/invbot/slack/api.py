@@ -8,6 +8,7 @@ import logging
 import httpx
 
 from invbot.secrets import get_secret
+from invbot.settings import CHANNEL_PREFIX
 
 log = logging.getLogger(__name__)
 _http = httpx.Client(base_url="https://slack.com/api", timeout=15)
@@ -60,7 +61,9 @@ def resolve_channel(name_or_id: str) -> str:
     name = name_or_id.lstrip("#")
     if name[:1] in ("C", "G", "D") and name.isupper() and name.isalnum():
         return name
-    cid = channel_ids().get(name)
+    ids = channel_ids()
+    # until a channel is renamed to the prefixed name, fall back to its old unprefixed one
+    cid = ids.get(name) or ids.get(name.removeprefix(CHANNEL_PREFIX))
     if not cid:
         raise SlackError(f"channel #{name} not found (create it and /invite the bot)")
     return cid
@@ -154,5 +157,5 @@ def notify_ops(text: str) -> None:
     try:
         post(get_settings().ops_channel, text)
     except Exception:
-        log.exception("could not post to #inv-ops")
+        log.exception("could not post to the ops channel")
 

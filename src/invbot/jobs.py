@@ -9,7 +9,7 @@ from zoneinfo import ZoneInfo
 
 from invbot import budget, digest, state
 from invbot.news import store as news_store
-from invbot.settings import get_settings, load_config
+from invbot.settings import ALERTS_CHANNEL, get_settings, load_config
 from invbot.slack import api as slack
 from invbot.sources import prices
 from invbot.storage import get_storage
@@ -19,7 +19,7 @@ from invbot.watches.registry import Registry
 
 log = logging.getLogger(__name__)
 CT = ZoneInfo("America/Chicago")
-ALERTS = "inv-alerts"
+ALERTS = ALERTS_CHANNEL
 DAY_NAMES = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
 
 

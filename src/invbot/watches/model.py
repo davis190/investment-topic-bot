@@ -5,6 +5,8 @@ from __future__ import annotations
 import re
 from dataclasses import asdict, dataclass, field
 
+from invbot.settings import PORTFOLIO_CHANNEL, PRIVATE_CHANNEL
+
 RELATIONSHIPS = ("holding", "buy_watch", "private", "interest")
 REL_ALIASES = {
     "holding": "holding", "hold": "holding", "own": "holding", "owned": "holding", "held": "holding",
@@ -16,8 +18,8 @@ REL_ALIASES = {
 REL_LABEL = {"holding": "Holding", "buy_watch": "Watching to buy", "private": "Private investment",
              "interest": "Interested"}
 DEFAULT_CADENCE = {"holding": "weekdays", "buy_watch": "weekdays", "private": "weekdays", "interest": "weekly"}
-DEFAULT_CHANNEL = {"holding": "portfolio", "buy_watch": "portfolio", "private": "private-investments",
-                   "interest": "portfolio"}
+DEFAULT_CHANNEL = {"holding": PORTFOLIO_CHANNEL, "buy_watch": PORTFOLIO_CHANNEL, "private": PRIVATE_CHANNEL,
+                   "interest": PORTFOLIO_CHANNEL}
 TRIGGERS = ("buy_below", "trim_above", "stop_below", "move_pct")
 
 
@@ -51,7 +53,7 @@ class Watch:
 
     @property
     def effective_channel(self) -> str:
-        return self.channel or DEFAULT_CHANNEL.get(self.relationship, "portfolio")
+        return self.channel or DEFAULT_CHANNEL.get(self.relationship, PORTFOLIO_CHANNEL)
 
     @property
     def is_public(self) -> bool:

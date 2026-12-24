@@ -14,9 +14,9 @@ Plan, architecture, and decisions: [`spec/plan.md`](spec/plan.md). Developer gui
 | Channel | Purpose |
 |---|---|
 | `#inv-alerts` | Immediate: triggers, material filings, thesis-breaking news (Phase 1) |
-| `#portfolio` | Daily holdings + buy-watch digest (Phase 1) |
-| `#private-investments` | Private company + competitor digest (Phase 1) |
-| `#topics` | Topic digests on each topic's schedule (Phase 2) |
+| `#inv-portfolio` | Daily holdings + buy-watch digest (Phase 1) |
+| `#inv-private-investments` | Private company + competitor digest (Phase 1) |
+| `#inv-topics` | Topic digests on each topic's schedule (Phase 2) |
 | `#inv-ask` | Q&A (Phase 1) |
 | `#inv-ops` | Source health, errors, budget |
 

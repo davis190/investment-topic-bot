@@ -8,14 +8,14 @@ def test_add_confirm_list_show(cmds):
     assert r.text == "Add 2 companies?"
     card = r.blocks[0]["text"]["text"]
     assert "*NVIDIA Corp (NVDA)* — Holding · 12 sh @ $118.40" in card
-    assert "*Anthropic* — Private investment · anthropic.com · weekdays → #private-investments" in card
+    assert "*Anthropic* — Private investment · anthropic.com · weekdays → #inv-private-investments" in card
     assert cmds.reg.all() == []                       # nothing saved before ✅
     assert "Done" in _save_from_card(cmds, r).text
     assert cmds.reg.get("nvda").cik == "0001045810"
     listing = cmds.run("list").text
     assert "*Holding* (1)" in listing and "*Private investment* (1)" in listing
     show = cmds.run("show nvidia corp").text
-    assert "SEC CIK: 0001045810" in show and "Digest: Weekdays at 9:00 AM CT → #portfolio" in show
+    assert "SEC CIK: 0001045810" in show and "Digest: Weekdays at 9:00 AM CT → #inv-portfolio" in show
 
 
 def test_confirm_is_single_use(cmds):

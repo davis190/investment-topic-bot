@@ -9,6 +9,14 @@ from importlib import resources
 
 import yaml
 
+# Slack channel names. Free Slack has no sidebar sections, so every channel shares one prefix to stay grouped.
+CHANNEL_PREFIX = "inv-"
+ALERTS_CHANNEL = f"{CHANNEL_PREFIX}alerts"
+ASK_CHANNEL = f"{CHANNEL_PREFIX}ask"
+OPS_CHANNEL = f"{CHANNEL_PREFIX}ops"
+PORTFOLIO_CHANNEL = f"{CHANNEL_PREFIX}portfolio"
+PRIVATE_CHANNEL = f"{CHANNEL_PREFIX}private-investments"
+
 
 @dataclass(frozen=True)
 class Settings:
@@ -36,7 +44,7 @@ def get_settings() -> Settings:
         finnhub_key_param=os.environ.get("FINNHUB_KEY_PARAM", "/finnhub/api-key"),
         local_data_dir=os.environ.get("INVBOT_LOCAL_DATA", "data"),
         stage=os.environ.get("STAGE", "local"),
-        ops_channel=os.environ.get("OPS_CHANNEL", "inv-ops"),
+        ops_channel=os.environ.get("OPS_CHANNEL", OPS_CHANNEL),
     )
 
 

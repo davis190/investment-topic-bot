@@ -33,12 +33,14 @@ def run_health(post: bool = True) -> str:
     write_json(get_storage(), "health/sources.json",
                {"checked_at": datetime.now(UTC).isoformat(timespec="seconds"), "results": results})
     text = health.format_results(results)
-    try:                       # ingress routes top-level #inv-ask messages by channel id
+    try:                       # ingress routes top-level ask-channel messages by channel id
         from invbot import state
+        from invbot.settings import ASK_CHANNEL
 
-        state.put("CHANNEL", "inv-ask", {"id": slack.resolve_channel("inv-ask")})
+        # the state key stays "inv-ask" (internal); Slack keeps a channel's id across renames
+        state.put("CHANNEL", "inv-ask", {"id": slack.resolve_channel(ASK_CHANNEL)})
     except Exception as e:  # noqa: BLE001
-        log.warning("could not resolve #inv-ask: %s", e)
+        log.warning("could not resolve the ask channel: %s", e)
     if post:
         slack.notify_ops(text)
     return text

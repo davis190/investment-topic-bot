@@ -92,7 +92,7 @@ thesis: "AI datacenter capex keeps growing; sell if hyperscaler capex guidance t
 position: {shares: 12, cost_basis: 118.40, lots: [...]}   # holding only
 triggers: {buy_below: null, trim_above: 220, stop_below: 95, move_pct: 7}
 cadence: daily               # holdings / buy_watch / private default: daily; interest default: weekly
-channel: portfolio
+channel: inv-portfolio
 
 # topic watch
 id: ai-models-cn
@@ -104,7 +104,7 @@ include_examples: [<item ids you marked 👍>]
 exclude_examples: [<item ids you marked 👎>]
 queries: {google_news: [...], hn: [...], arxiv: [...], rss: [...]}   # generated from definition, editable
 cadence: {days: [mon, wed, fri], time: "09:00", tz: America/Chicago}
-channel: topics
+channel: inv-topics
 ```
 
 Topic versions are stored as history, so you can roll back, and evals can check each version.
@@ -167,9 +167,9 @@ sent as an alert, so the digest is the summary. The time is one setting and easy
 | Channel | Purpose | Notify |
 |---|---|---|
 | `#inv-alerts` | Immediate: triggers, material filings, thesis-breaking news | Push on |
-| `#portfolio` | Daily holdings + buy_watch digest; threads per company | Mentions |
-| `#private-investments` | Daily private digest, competitor moves | Mentions |
-| `#topics` | Topic digests (any topic can get its own channel with `/inv topic channel`) | Muted |
+| `#inv-portfolio` | Daily holdings + buy_watch digest; threads per company | Mentions |
+| `#inv-private-investments` | Daily private digest, competitor moves | Mentions |
+| `#inv-topics` | Topic digests (any topic can get its own channel with `/inv topic channel`) | Muted |
 | `#inv-ask` | Q&A ("what's going on with NVDA?") | — |
 | `#inv-ops` | Errors, spend, eval results, source health | Muted |
 
@@ -371,6 +371,10 @@ Original checklist:
   with this company's alerts from the last 10 days (fails open). **One alert per story, ever** — developments of
   an alerted story go to the digest. Prompt: more detail/figures on the same deal is not a development;
   scheduling announcements (earnings date) are materiality ≤ 1.
+- 2026-12-24: Lost Slack Pro (no sidebar sections), so **every channel is prefixed `inv-`** to stay grouped:
+  `#inv-alerts`, `#inv-ask`, `#inv-ops` already were; `#portfolio` → `#inv-portfolio`, `#private-investments` →
+  `#inv-private-investments`. Names live in `settings.py`; lookup falls back to the unprefixed name until renamed
+  (Slack keeps channel ids across renames, so threads and the ask-channel id survive).
 
 ## 10. Open items
 
